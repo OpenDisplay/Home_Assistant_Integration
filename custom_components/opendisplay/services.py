@@ -63,7 +63,6 @@ from opendisplay import (
     Rotation,
     Sec2KeyRequiredError,
     prepare_image,
-    preview_image,
 )
 
 if TYPE_CHECKING:
@@ -685,8 +684,11 @@ def _prepare_frame(
         use_measured_palettes=use_measured_palettes,
         dbs=refine_dithering,
     )
-    preview = preview_image(prepared[2], config=config, rotate=rotate)
-    return prepared, _pil_to_jpeg(preview)
+    # The preview is the uploaded buffer in the panel's own pixel grid, NOT
+    # preview_image()'s turned-back-to-source view: 90 and 270 share one
+    # source surface and differ only on the panel, so a turned-back preview
+    # cannot show a wrong orientation (tests/test_rotation_parity.py).
+    return prepared, _pil_to_jpeg(prepared[2].convert("RGB"))
 
 
 async def _async_send_image(
