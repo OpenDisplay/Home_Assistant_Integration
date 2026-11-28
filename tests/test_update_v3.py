@@ -30,6 +30,9 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.opendisplay import _load_cache
+from custom_components.opendisplay.const import CONF_CACHED_STATE
+
 from . import DEVICE_CONFIG, GITHUB_LATEST, TEST_ADDRESS, VALID_SERVICE_INFO
 
 ENTITY = "update.opendisplay_1234_firmware"
@@ -40,6 +43,7 @@ UNIFIED_RELEASE = f"https://api.github.com/repos/{UNIFIED}/releases/tags/{TAG}"
 DOWNLOAD = f"https://github.com/{UNIFIED}/releases/download/{TAG}/"
 IMAGE = b"\x3d\xb8\xf3\x96 an MCUboot image"
 OTA_FILE = "opendisplay-xiao_nrf52840-ota.bin"
+S3_FILE = "opendisplay-s3-n16r8-app.bin"
 V3 = FirmwareVersion(major=3, minor=0, patch=2, sha="abc123")
 V2 = FirmwareVersion(major=2, minor=3, patch=0, sha="abc123")
 
@@ -63,17 +67,18 @@ def _manifest(image: bytes = IMAGE) -> dict[str, Any]:
         "commit": "0" * 40,
         "boards": [
             board("xiao_nrf52840", "nrf52840", [OTA_FILE]),
-            board("s3-n16r8", "esp32s3", ["opendisplay-s3-n16r8-app.bin"]),
+            board("s3-n16r8", "esp32s3", [S3_FILE]),
             board("s3-n8r8", "esp32s3", ["opendisplay-s3-n8r8-app.bin"]),
         ],
         "artefacts": [
             {
-                "file": OTA_FILE,
-                "board": "xiao_nrf52840",
+                "file": file,
+                "board": name,
                 "type": "ota",
                 "size": len(image),
                 "sha256": hashlib.sha256(image).hexdigest(),
             }
+            for file, name in ((OTA_FILE, "xiao_nrf52840"), (S3_FILE, "s3-n16r8"))
         ],
     }
 
@@ -97,6 +102,12 @@ def device_config() -> GlobalConfig:
 
 
 @pytest.fixture
+def release_board() -> str | None:
+    """Report the nRF52840's release board, as firmware from 3.1 does."""
+    return "xiao_nrf52840"
+
+
+@pytest.fixture
 def unified_latest() -> str:
     """Return the latest Firmware_Unified tag."""
     return TAG
@@ -116,7 +127,7 @@ def mock_github(
             "tag_name": TAG,
             "assets": [
                 {"name": n, "browser_download_url": DOWNLOAD + n}
-                for n in ("manifest.json", OTA_FILE)
+                for n in ("manifest.json", OTA_FILE, S3_FILE)
             ],
         },
     )
@@ -126,6 +137,7 @@ def mock_github(
 def _serve(aioclient_mock: AiohttpClientMocker, manifest: dict[str, Any]) -> None:
     aioclient_mock.get(DOWNLOAD + "manifest.json", text=json.dumps(manifest))
     aioclient_mock.get(DOWNLOAD + OTA_FILE, content=IMAGE)
+    aioclient_mock.get(DOWNLOAD + S3_FILE, content=IMAGE)
 
 
 @pytest.fixture
@@ -177,14 +189,32 @@ async def test_a_3x_display_follows_firmware_unified(
 
 @pytest.mark.parametrize("unified_latest", ["4.0.0", "v2.27.1"])
 async def test_a_3x_display_is_never_offered_another_major(
-    hass: HomeAssistant, setup_seen: Callable[[], Awaitable[None]]
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    unified_latest: str,
 ) -> None:
-    """A release of another major version is not an update for this display."""
+    """A release of another major version is shown, but not as an update."""
     await setup_seen()
 
     state = hass.states.get(ENTITY)
-    assert state.attributes[ATTR_LATEST_VERSION] == "3.0.2"
+    assert state.attributes[ATTR_LATEST_VERSION] == unified_latest
     assert state.state == "off"
+
+
+@pytest.mark.parametrize("unified_latest", ["4.0.0"])
+async def test_another_major_is_not_installed_through_the_action(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """The install action refuses it too, though HA's own check only compares versions."""
+    await setup_seen()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_other_major"
+    mock_update.assert_not_awaited()
 
 
 @pytest.mark.parametrize("firmware_version", [V2])
@@ -200,17 +230,19 @@ async def test_a_2x_display_is_never_offered_3x(
 
     state = hass.states.get(ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
-    assert state.attributes[ATTR_LATEST_VERSION] == "2.3.0"
+    assert state.attributes[ATTR_LATEST_VERSION] == "v3.0.0"
     assert state.state == "off"
 
 
+@pytest.mark.parametrize("release_board", [None])
 @pytest.mark.parametrize(
-    "device_config", [_config(ICType.ESP32_S3), _config(ICType.NRF52811)]
+    "device_config",
+    [_config(ICType.NRF52840), _config(ICType.ESP32_S3), _config(ICType.NRF52811)],
 )
-async def test_a_3x_display_without_a_bluetooth_update_has_no_entity(
+async def test_a_3x_display_reporting_no_board_has_no_entity(
     hass: HomeAssistant, setup_seen: Callable[[], Awaitable[None]]
 ) -> None:
-    """ESP32 reports 3.0.0 whatever it runs, and the nRF52811 has no Bluetooth update.
+    """Firmware 3.0 reports no board, so nothing says which release file it takes.
 
     An entity there would offer an update forever that it cannot install.
     """
@@ -219,7 +251,7 @@ async def test_a_3x_display_without_a_bluetooth_update_has_no_entity(
     assert hass.states.get(ENTITY) is None
 
 
-@pytest.mark.parametrize("device_config", [_config(ICType.ESP32_S3)])
+@pytest.mark.parametrize("release_board", [None])
 async def test_an_entity_left_from_2x_is_removed(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
@@ -375,3 +407,97 @@ async def test_install_with_a_rejected_key_starts_reauth(
     assert err.value.translation_key == "authentication_error"
     flows = hass.config_entries.flow.async_progress_by_handler("opendisplay")
     assert [f for f in flows if f["context"]["source"] == "reauth"]
+
+
+@pytest.mark.parametrize("device_config", [_config(ICType.ESP32_S3)])
+@pytest.mark.parametrize("release_board", ["s3-n16r8"])
+async def test_a_display_reporting_its_board_gets_that_boards_file(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """From 3.1 the board names the file, so an ESP32 sharing its chip updates too."""
+    _serve(aioclient_mock, _manifest())
+    await setup_seen()
+    state = hass.states.get(ENTITY)
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] & UpdateEntityFeature.INSTALL
+
+    await _install(hass)
+
+    assert (DOWNLOAD + S3_FILE) in [str(call[1]) for call in aioclient_mock.mock_calls]
+    assert (DOWNLOAD + OTA_FILE) not in [
+        str(call[1]) for call in aioclient_mock.mock_calls
+    ]
+    assert mock_update.await_args.args[1] == IMAGE
+
+
+@pytest.mark.parametrize("release_board", ["xiao_nrf52840_v2"])
+async def test_install_refuses_a_board_the_release_does_not_build(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """A board the release does not build gets no update, not another board's file."""
+    _serve(aioclient_mock, _manifest())
+    await setup_seen()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_release_unusable"
+    assert "xiao_nrf52840_v2" in err.value.translation_placeholders["reason"]
+    mock_update.assert_not_awaited()
+
+
+async def test_the_board_is_cached_for_setup_without_connecting(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup_seen: Callable[[], Awaitable[None]],
+) -> None:
+    """A deep-sleeping display set up from the cache still knows its board."""
+    await setup_seen()
+
+    assert mock_config_entry.data[CONF_CACHED_STATE]["board"] == "xiao_nrf52840"
+    assert _load_cache(mock_config_entry).board == "xiao_nrf52840"
+
+
+def _without(key: str) -> dict[str, Any]:
+    manifest = _manifest()
+    manifest.pop(key)
+    return manifest
+
+
+def _unlisted() -> dict[str, Any]:
+    manifest = _manifest()
+    manifest["artefacts"] = []
+    return manifest
+
+
+@pytest.mark.parametrize(
+    ("manifest", "reason"),
+    [
+        (_without("boards"), "its manifest is invalid (KeyError('boards'))"),
+        ({**_manifest(), "schema": "other/2"}, "its manifest is invalid"),
+        (_unlisted(), f"its manifest does not list {OTA_FILE}"),
+    ],
+)
+async def test_install_refuses_a_manifest_it_cannot_use(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+    manifest: dict[str, Any],
+    reason: str,
+) -> None:
+    """A broken manifest is named as such, and nothing is sent."""
+    _serve(aioclient_mock, manifest)
+    await setup_seen()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_release_unusable"
+    assert err.value.translation_placeholders["reason"].startswith(reason)
+    mock_update.assert_not_awaited()

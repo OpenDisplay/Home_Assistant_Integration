@@ -9,6 +9,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from opendisplay import GlobalConfig
 from opendisplay.models.firmware import FirmwareVersion
+from opendisplay.models.ident import DeviceIdent
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import generate_ble_device
@@ -106,6 +107,12 @@ def firmware_version() -> FirmwareVersion:
 
 
 @pytest.fixture
+def release_board() -> str | None:
+    """Return the release board READ_IDENT reports; None as before firmware 3.1."""
+    return None
+
+
+@pytest.fixture
 def is_flex() -> bool:
     """Whether the mocked device is a Flex. Override for base-model tests."""
     return True
@@ -136,6 +143,7 @@ def mock_opendisplay_connect(
     mock_opendisplay_device_class: MagicMock,
     device_config: GlobalConfig,
     firmware_version: FirmwareVersion,
+    release_board: str | None,
 ) -> Generator[MagicMock]:
     """Yield the opendisplay.connect mock (for asserting its arguments)."""
     with (
@@ -156,6 +164,13 @@ def mock_opendisplay_connect(
         connected.__aenter__.side_effect = _enter
         connected.profile.firmware = firmware_version
         connected.profile.needs_migration = False
+        connected.profile.ident = (
+            None
+            if release_board is None
+            else DeviceIdent(
+                proto_minor=0, fw_target=0, displays=(), board=release_board
+            )
+        )
         yield mock_fn
 
 

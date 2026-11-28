@@ -1756,7 +1756,7 @@ min-ha = [
 [package.metadata]
 requires-dist = [
     { name = "odl-renderer", specifier = "==0.5.14" },
-    { name = "py-opendisplay", extras = ["silabs-ota"], specifier = "==8.3.1" },
+    { name = "py-opendisplay", extras = ["silabs-ota"], specifier = "==8.4.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2013,7 +2013,7 @@ wheels = [
 
 [[package]]
 name = "py-opendisplay"
-version = "8.3.1"
+version = "8.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bleak" },
@@ -2023,9 +2023,9 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a9/e4/431d644743477450a82117a6a899ffd7b8f326c02371fe6fa63d81e52e38/py_opendisplay-8.3.1.tar.gz", hash = "sha256:9b965c5a7e9b4ec1a459e66c10ea5872cb8d179bb98e6cc567c795774a7fa5ba", size = 750666, upload-time = "2026-11-22T22:27:20.223Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5a/dc/ce0a09fd194d8d3a801f2026eef2044b13158a30094d6186b5b4a4be44d1/py_opendisplay-8.4.0.tar.gz", hash = "sha256:75bd490371f9fc0eef9250d1a6cdb981e1c2d81b8b975c43ba3df5d320e81bf6", size = 781691, upload-time = "2026-11-26T21:04:18.332Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/19/da31a33fcb4b2a4f14bfbdda94b90d4489f052adca00caa4693873f23fc3/py_opendisplay-8.3.1-py3-none-any.whl", hash = "sha256:a4a4e3c7f6dc6499fc6d3fa25a748a6badd7e36d0a2e6b49e8935fc83b781a8b", size = 346024, upload-time = "2026-11-22T22:27:18.879Z" },
+    { url = "https://files.pythonhosted.org/packages/25/ed/703455dc651ef2395c97ae80fd412ea5cf109c4b64cd12cd97b26f77592b/py_opendisplay-8.4.0-py3-none-any.whl", hash = "sha256:53f8f25061bcde604dfa92086be4b8dcf7044b4572b3eb157ed77545deb1cc16", size = 359460, upload-time = "2026-11-26T21:04:16.622Z" },
 ]
 
 [package.optional-dependencies]

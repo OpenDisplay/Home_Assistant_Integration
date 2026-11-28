@@ -13,6 +13,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
+from awesomeversion import AwesomeVersion
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.components.update import (
     UpdateDeviceClass,
@@ -40,7 +41,6 @@ from opendisplay.exceptions import (
 from opendisplay.firmware import (
     ReleaseManifest,
     UpdateOutcome,
-    UpdateRefusedError,
     update as firmware_update,
 )
 from opendisplay.models.enums import ICType
@@ -162,42 +162,19 @@ async def _async_github_json(
 # install is not offered for it here — only release-note visibility.
 _OTA_INSTALL_IC_TYPES = {ICType.EFR32BG22}
 
-# Firmware 3.x comes from one repo for every chip; its manifest names each board's files.
+# Firmware 3.x comes from one repo for every chip, and its manifest names each board's files.
 _UNIFIED_REPO = "OpenDisplay/Firmware_Unified"
-_MANIFEST = "manifest.json"
-# OD_IC_TYPE_* (Firmware_Unified opendisplay_structs.h) to the manifest's chip, for the
-# chips that update over Bluetooth with one board per chip. ESP32 is left out: it reports
-# 3.0.0 whatever it runs (Firmware_Unified#103), and several boards share each chip (Firmware_Unified#107).
-_UNIFIED_INSTALL_CHIPS: dict[int, str] = {
-    ICType.NRF52840: "nrf52840",
-    ICType.EFR32BG22: "efr32bg22",
-    7: "nrf54l15",
-    8: "nrf54lm20a",
-}
+# A 3.x display is updated only once it reports its release board (3.1.0 on,
+# Firmware_Unified#107): several boards share a chip, so the board names the file.
+# 3.0.x reports none, and on ESP32 it reported 3.0.0 whatever it ran
+# (Firmware_Unified#103); such a display is moved to 3.1 outside Home Assistant once.
 # SMP over a proxy, the reboot and a panel redraw (the library allows 180 s for the
 # reboot alone), then a second SMP link to read the running slot.
 V3_INSTALL_DEADLINE_S = 900.0
 
 
-def _major(version: str) -> int | None:
-    head = version.removeprefix("v").split(".", 1)[0]
-    return int(head) if head.isdigit() else None
-
-
-def _has_entity(entry: OpenDisplayConfigEntry) -> bool:
-    """Whether the display gets an update entity.
-
-    On 3.x only where it can install: elsewhere it would offer an update forever.
-    """
-    runtime = entry.runtime_data
-    return (
-        runtime.firmware["major"] < 3
-        or runtime.device_config.system.ic_type in _UNIFIED_INSTALL_CHIPS
-    )
-
-
 class _ReleaseUnusableError(HomeAssistantError):
-    """The release has no file this display can take, or a file did not check out."""
+    """The release has no file this display takes, or the file did not check out."""
 
     def __init__(self, version: str, reason: str) -> None:
         super().__init__(
@@ -207,12 +184,23 @@ class _ReleaseUnusableError(HomeAssistantError):
         )
 
 
-def _update_failed(detail: str) -> HomeAssistantError:
-    return HomeAssistantError(
-        translation_domain=DOMAIN,
-        translation_key="firmware_update_failed",
-        translation_placeholders={"detail": detail},
-    )
+def _same_major(version: str, other: str) -> bool:
+    """Whether two firmware versions share a major version (``v`` prefix allowed)."""
+    return AwesomeVersion(version).major == AwesomeVersion(other).major
+
+
+def _unified_board(entry: OpenDisplayConfigEntry) -> str | None:
+    """Return the release board a 3.x display reports, or None."""
+    runtime = entry.runtime_data
+    return runtime.board if runtime.firmware["major"] >= 3 else None
+
+
+def _has_entity(entry: OpenDisplayConfigEntry) -> bool:
+    """Whether the display gets an update entity.
+
+    On 3.x only where it can install: elsewhere it would offer an update forever.
+    """
+    return entry.runtime_data.firmware["major"] < 3 or _unified_board(entry) is not None
 
 
 def _format_firmware_version(major: int, minor: int, patch: int | None = None) -> str:
@@ -277,19 +265,15 @@ class OpenDisplayFirmwareUpdateEntity(
         )
         ic_type = entry.runtime_data.device_config.system.ic_type
         self._ic_type = ic_type
-        self._major = fw["major"]
-        self._unified_chip = (
-            _UNIFIED_INSTALL_CHIPS.get(ic_type) if self._major >= 3 else None
-        )
-        self._firmware_repo = (
-            _UNIFIED_REPO if self._major >= 3 else firmware_release_repo(ic_type)
-        )
+        v3 = fw["major"] >= 3
+        self._unified_board = _unified_board(entry)
+        self._firmware_repo = _UNIFIED_REPO if v3 else firmware_release_repo(ic_type)
         self._ble_address: str = entry.unique_id or ""
         self._entry = entry
         self._installing = False
 
-        if self._unified_chip is not None or (
-            self._major < 3 and ic_type in _OTA_INSTALL_IC_TYPES
+        if self._unified_board is not None or (
+            not v3 and ic_type in _OTA_INSTALL_IC_TYPES
         ):
             self._attr_supported_features = (
                 UpdateEntityFeature.INSTALL
@@ -318,6 +302,12 @@ class OpenDisplayFirmwareUpdateEntity(
         if self._firmware_repo and self._attr_latest_version:
             return f"https://github.com/{self._firmware_repo}/releases/tag/{self._attr_latest_version}"
         return None
+
+    def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
+        """Never offer another major: 2.x to 3.0 needs the user (drive data, claiming)."""
+        return _same_major(latest_version, installed_version) and (
+            super().version_is_newer(latest_version, installed_version)
+        )
 
     async def async_release_notes(self) -> str | None:
         """Return the GitHub release body for the latest version."""
@@ -356,15 +346,7 @@ class OpenDisplayFirmwareUpdateEntity(
         except aiohttp.ClientError as err:
             _LOGGER.debug("Failed to fetch latest firmware version: %s", err)
         else:
-            tag = data.get("tag_name")
-            if tag and _major(tag) != self._major:
-                # A new major needs the user (2.x to 3.0: drive data, claiming), so
-                # it is never offered here.
-                _LOGGER.debug("Latest firmware %s is another major version", tag)
-                self._attr_latest_version = self._attr_installed_version
-                self._attr_release_notes = None
-                return
-            self._attr_latest_version = tag
+            self._attr_latest_version = data.get("tag_name")
             self._attr_release_notes = data.get("body") or None
 
     async def async_install(
@@ -374,6 +356,15 @@ class OpenDisplayFirmwareUpdateEntity(
         tag = version or self._attr_latest_version
         if not tag:
             raise HomeAssistantError("No firmware version available to install")
+        # HA's install action only refuses a latest version equal to the installed one.
+        if self._attr_installed_version is None or not _same_major(
+            tag, self._attr_installed_version
+        ):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="firmware_other_major",
+                translation_placeholders={"version": tag},
+            )
 
         # A deep-sleeping tag is dark most of the time and the multi-connection
         # AppLoader flash (DFU trigger -> reconnect -> OTA) cannot be driven
@@ -391,8 +382,8 @@ class OpenDisplayFirmwareUpdateEntity(
                     translation_key="device_sleeping_ota",
                 )
 
-        if self._unified_chip is not None:
-            await self._async_install_unified(tag, self._unified_chip)
+        if self._unified_board is not None:
+            await self._async_install_unified(tag, self._unified_board)
             return
 
         asset_name = firmware_ota_asset(self._ic_type, tag)
@@ -532,9 +523,26 @@ class OpenDisplayFirmwareUpdateEntity(
             self._attr_in_progress = False
             self.async_write_ha_state()
 
-    async def _async_install_unified(self, tag: str, chip: str) -> None:
+    async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""
-        image = await self._async_download_unified(tag, chip)
+        data = await self._download_asset(tag, "manifest.json")
+        try:
+            manifest = ReleaseManifest.parse(data)
+        except (KeyError, TypeError, ValueError) as err:
+            raise _ReleaseUnusableError(
+                tag, f"its manifest is invalid ({err!r})"
+            ) from err
+        if (name := manifest.ble_ota_file(board)) is None:
+            raise _ReleaseUnusableError(
+                tag, f"it has no Bluetooth update for board {board}"
+            )
+        if (artefact := manifest.artefact(name)) is None:
+            raise _ReleaseUnusableError(tag, f"its manifest does not list {name}")
+        image = await self._download_asset(tag, artefact.file)
+        if hashlib.sha256(image).hexdigest() != artefact.sha256:
+            raise _ReleaseUnusableError(
+                tag, f"{artefact.file} does not match the manifest's SHA-256"
+            )
 
         self._installing = True
         self._attr_in_progress = True
@@ -550,6 +558,7 @@ class OpenDisplayFirmwareUpdateEntity(
             return async_ble_device_from_address(self.hass, address, connectable=True)
 
         deadline: asyncio.Timeout | None = None
+        detail: str | None = None
         try:
             ble_device = await _find(self._ble_address)
             if ble_device is None:
@@ -574,12 +583,12 @@ class OpenDisplayFirmwareUpdateEntity(
                 result = await firmware_update(
                     device, image, on_progress=_on_progress, find_device=_find
                 )
-        except TimeoutError as err:
-            if deadline is not None and deadline.expired():
-                raise _update_failed(
-                    f"it took longer than {V3_INSTALL_DEADLINE_S:.0f} s"
-                ) from err
-            raise
+            if result.outcome is not UpdateOutcome.UPDATED:
+                detail = result.detail
+        except TimeoutError:
+            if deadline is None or not deadline.expired():
+                raise
+            detail = f"it took longer than {V3_INSTALL_DEADLINE_S:.0f} s"
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -597,72 +606,25 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_domain=DOMAIN,
                 translation_key="authentication_error",
             ) from err
-        except (UpdateRefusedError, OpenDisplayError) as err:
-            raise _update_failed(str(err)) from err
+        except OpenDisplayError as err:
+            detail = str(err)
         finally:
             self._installing = False
             self._attr_in_progress = False
             self._attr_update_percentage = None
             self.async_write_ha_state()
 
-        if result.outcome is not UpdateOutcome.UPDATED:
-            raise _update_failed(result.detail)
+        if detail is not None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="firmware_update_failed",
+                translation_placeholders={"detail": detail},
+            )
         _LOGGER.info("%s: %s", self._ble_address, result.detail)
         self._attr_installed_version = result.version_after or tag
         self.async_write_ha_state()
         # The firmware version and config are read again at setup.
         self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
-
-    async def _async_download_unified(self, tag: str, chip: str) -> bytes:
-        """Fetch this board's Bluetooth update file, checked against the manifest."""
-        try:
-            release = await _async_github_json(
-                self.hass,
-                self._entry,
-                _GITHUB_RELEASE.format(repo=_UNIFIED_REPO, tag=tag),
-            )
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(
-                f"Could not fetch release metadata: {err}"
-            ) from err
-        urls = {
-            asset["name"]: asset["browser_download_url"]
-            for asset in release.get("assets", [])
-        }
-        if _MANIFEST not in urls:
-            raise _ReleaseUnusableError(tag, "it has no manifest.json")
-        try:
-            manifest = ReleaseManifest.parse(await self._async_get(urls[_MANIFEST]))
-        except (ValueError, KeyError) as err:
-            raise _ReleaseUnusableError(
-                tag, f"its manifest is invalid ({err})"
-            ) from err
-        boards = [b for b in manifest.boards_for_chip(chip) if b.ble_ota_files]
-        if len(boards) != 1 or len(boards[0].ble_ota_files) != 1:
-            raise _ReleaseUnusableError(
-                tag, f"it has {len(boards)} Bluetooth update builds for {chip}"
-            )
-        name = boards[0].ble_ota_files[0]
-        artefact = manifest.artefact(name)
-        if artefact is None or name not in urls:
-            raise _ReleaseUnusableError(tag, f"{name} is missing")
-        image = await self._async_get(urls[name])
-        if hashlib.sha256(image).hexdigest() != artefact.sha256:
-            raise _ReleaseUnusableError(
-                tag, f"{name} does not match the manifest's SHA-256"
-            )
-        return image
-
-    async def _async_get(self, url: str) -> bytes:
-        session = async_get_clientsession(self.hass)
-        try:
-            async with session.get(
-                url, timeout=aiohttp.ClientTimeout(total=120)
-            ) as resp:
-                resp.raise_for_status()
-                return await resp.read()
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(f"Firmware download failed: {err}") from err
 
     async def _download_asset(self, tag: str, asset_name: str) -> bytes:
         """Fetch the named asset from a GitHub release."""
