@@ -544,6 +544,8 @@ class OpenDisplayFirmwareUpdateEntity(
                 tag, f"{artefact.file} does not match the manifest's SHA-256"
             )
 
+        runtime = self._entry.runtime_data
+        runtime.install_rebooted = False
         self._installing = True
         self._attr_in_progress = True
         self.async_write_ha_state()
@@ -609,10 +611,16 @@ class OpenDisplayFirmwareUpdateEntity(
         except OpenDisplayError as err:
             detail = str(err)
         finally:
+            rebooted = runtime.install_rebooted
+            runtime.install_rebooted = None
             self._installing = False
             self._attr_in_progress = False
             self._attr_update_percentage = None
             self.async_write_ha_state()
+            # Setup reads the firmware version and config again. A device that
+            # rebooted, also into its old image, needs that whatever the outcome.
+            if rebooted:
+                self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
         if detail is not None:
             raise HomeAssistantError(
@@ -623,8 +631,9 @@ class OpenDisplayFirmwareUpdateEntity(
         _LOGGER.info("%s: %s", self._ble_address, result.detail)
         self._attr_installed_version = result.version_after or tag
         self.async_write_ha_state()
-        # The firmware version and config are read again at setup.
-        self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
+        if not rebooted:
+            # The reboot went unseen: the reconnect clears the advertised flag.
+            self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
     async def _download_asset(self, tag: str, asset_name: str) -> bytes:
         """Fetch the named asset from a GitHub release."""

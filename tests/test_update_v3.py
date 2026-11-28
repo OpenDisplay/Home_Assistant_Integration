@@ -33,7 +33,13 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.opendisplay import _load_cache
 from custom_components.opendisplay.const import CONF_CACHED_STATE
 
-from . import DEVICE_CONFIG, GITHUB_LATEST, TEST_ADDRESS, VALID_SERVICE_INFO
+from . import (
+    DEVICE_CONFIG,
+    GITHUB_LATEST,
+    TEST_ADDRESS,
+    VALID_SERVICE_INFO,
+    make_v1_service_info,
+)
 
 ENTITY = "update.opendisplay_1234_firmware"
 UNIFIED = "OpenDisplay/Firmware_Unified"
@@ -501,3 +507,72 @@ async def test_install_refuses_a_manifest_it_cannot_use(
     assert err.value.translation_key == "firmware_release_unusable"
     assert err.value.translation_placeholders["reason"].startswith(reason)
     mock_update.assert_not_awaited()
+
+
+def _rebooting(hass: HomeAssistant, result: UpdateResult):
+    """Advertise the reboot flag mid-install, as a display booting new firmware does."""
+
+    async def _update(device, image, *, on_progress, find_device):
+        # No waiting for HA here: the install holds the BLE lock a reboot reload
+        # would wait for.
+        inject_bluetooth_service_info(
+            hass, make_v1_service_info(reboot=True, loop_counter=0x21)
+        )
+        return result
+
+    return _update
+
+
+async def test_the_reboot_of_an_install_reloads_the_entry_once(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    setup_entry: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """The install reloads when it ends; the reboot it causes does not reload too."""
+    _serve(aioclient_mock, _manifest())
+    mock_update.side_effect = _rebooting(hass, mock_update.return_value)
+    await setup_entry()
+    inject_bluetooth_service_info(hass, make_v1_service_info(reboot=False))
+    await hass.async_block_till_done()
+
+    with (
+        patch.object(hass.config_entries, "async_schedule_reload") as schedule,
+        patch.object(hass.config_entries, "async_reload") as reload,
+    ):
+        await _install(hass)
+        await hass.async_block_till_done()
+
+    schedule.assert_called_once_with(mock_config_entry.entry_id)
+    reload.assert_not_called()
+    assert mock_config_entry.runtime_data.install_rebooted is None
+
+
+async def test_an_install_that_rebooted_and_failed_still_reloads(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    setup_entry: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """A display that rolled back after its reboot is read again all the same."""
+    _serve(aioclient_mock, _manifest())
+    mock_update.side_effect = _rebooting(
+        hass,
+        UpdateResult(UpdateOutcome.ROLLED_BACK, "3.0.2", None, "rolled back"),
+    )
+    await setup_entry()
+    inject_bluetooth_service_info(hass, make_v1_service_info(reboot=False))
+    await hass.async_block_till_done()
+
+    with (
+        patch.object(hass.config_entries, "async_schedule_reload") as schedule,
+        patch.object(hass.config_entries, "async_reload") as reload,
+        pytest.raises(HomeAssistantError),
+    ):
+        await _install(hass)
+    await hass.async_block_till_done()
+
+    schedule.assert_called_once_with(mock_config_entry.entry_id)
+    reload.assert_not_called()

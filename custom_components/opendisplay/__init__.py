@@ -108,6 +108,10 @@ class OpenDisplayRuntimeData:
     # The Firmware_Unified release board READ_IDENT reports (3.1.0 on), which names
     # the file a 3.x update takes. None on older firmware or a non-release build.
     board: str | None = None
+    # None outside a 3.x firmware install. During one, whether the device advertised
+    # a reboot: the install reloads the entry once when it ends, so the reboot it
+    # causes does not reload it a second time.
+    install_rebooted: bool | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]
@@ -405,9 +409,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         For sleepy devices the firmware's unpersisted reboot flag makes every
         wake look like a reboot, and a reconnecting reload races the wake
         window; route to an opportunistic config resync instead. Non-sleepy
-        devices keep the reload behavior.
+        devices keep the reload behavior. A firmware install reloads by itself.
         """
-        if profile.is_sleepy:
+        runtime = entry.runtime_data
+        if runtime.install_rebooted is not None:
+            runtime.install_rebooted = True
+        elif profile.is_sleepy:
             manager.request_config_resync()
         else:
             hass.async_create_task(_async_reload_after_reboot(hass, entry))
