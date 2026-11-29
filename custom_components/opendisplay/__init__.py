@@ -105,6 +105,13 @@ class OpenDisplayRuntimeData:
     # Label of the transport the most recent delivery completed over
     # ("wifi"/"ble"); surfaced in diagnostics. None until a delivery runs.
     last_transport: str | None = None
+    # The Firmware_Unified release board READ_IDENT reports (3.1.0 on), which names
+    # the file a 3.x update takes. None on older firmware or a non-release build.
+    board: str | None = None
+    # None outside a 3.x firmware install. During one, whether the device advertised
+    # a reboot: the install reloads the entry once when it ends, so the reboot it
+    # causes does not reload it a second time.
+    install_rebooted: bool | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]
@@ -118,6 +125,7 @@ class _CachedState:
     is_flex: bool
     device_config: GlobalConfig
     landing_url: str | None
+    board: str | None = None
 
 
 def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
@@ -132,6 +140,7 @@ def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
             is_flex=raw["is_flex"],
             device_config=device_config,
             landing_url=raw.get("landing_url"),
+            board=raw.get("board"),
         )
     except KeyError, ValueError, TypeError:
         return None
@@ -144,6 +153,7 @@ def _write_cache(
     firmware: FirmwareVersion,
     is_flex: bool,
     landing_url: str | None,
+    board: str | None,
 ) -> None:
     """Persist the device state needed to set up the entry without connecting.
 
@@ -156,6 +166,7 @@ def _write_cache(
         "firmware": dict(firmware),
         "is_flex": is_flex,
         "landing_url": landing_url,
+        "board": board,
     }
     existing = entry.data.get(CONF_CACHED_STATE)
     if existing is not None and all(
@@ -249,6 +260,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         is_flex = cached.is_flex
         device_config = cached.device_config
         landing_url = cached.landing_url
+        board = cached.board
         from_cache = True
     else:
         encryption_key = _get_encryption_key(entry)
@@ -273,6 +285,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     landing_url = device.legacy.landing_url()
                     stored_config = device.config.cached
                     needs_migration = device.profile.needs_migration
+                    ident = device.profile.ident
+                    board = ident.board if ident is not None else None
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -305,6 +319,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             is_flex = cached.is_flex
             device_config = cached.device_config
             landing_url = cached.landing_url
+            board = cached.board
             from_cache = True
         else:
             if stored_config is None:
@@ -358,12 +373,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         ble_lock=async_get_ble_lock(address),
         config_resync_pending=from_cache,
         mdns_last_seen=last_mdns_sighting(hass, address),
+        board=board,
     )
 
     # Persist a fresh interrogation so the next dark startup can set up from
     # cache; skip when we just loaded from cache (nothing new to store).
     if not from_cache:
-        _write_cache(hass, entry, device_config, fw, is_flex, landing_url)
+        _write_cache(hass, entry, device_config, fw, is_flex, landing_url, board)
 
     # Keep entities available across sleep cycles: without this, any sleep
     # interval longer than the ~5 min staleness horizon flaps everything
@@ -393,9 +409,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         For sleepy devices the firmware's unpersisted reboot flag makes every
         wake look like a reboot, and a reconnecting reload races the wake
         window; route to an opportunistic config resync instead. Non-sleepy
-        devices keep the reload behavior.
+        devices keep the reload behavior. A firmware install reloads by itself.
         """
-        if profile.is_sleepy:
+        runtime = entry.runtime_data
+        if runtime.install_rebooted is not None:
+            runtime.install_rebooted = True
+        elif profile.is_sleepy:
             manager.request_config_resync()
         else:
             hass.async_create_task(_async_reload_after_reboot(hass, entry))

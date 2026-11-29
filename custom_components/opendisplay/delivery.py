@@ -394,7 +394,16 @@ class DeliveryManager:
         runtime.is_flex = is_flex
         runtime.config_resync_pending = False
         self._pending_config_resync = False
-        _write_cache(self._hass, self._entry, device_config, fw, is_flex, landing_url)
+        # The legacy link does not read the board, so the one from setup stays.
+        _write_cache(
+            self._hass,
+            self._entry,
+            device_config,
+            fw,
+            is_flex,
+            landing_url,
+            runtime.board,
+        )
         _LOGGER.debug("%s: config resync complete", self._address)
 
     # -- expiry -------------------------------------------------------------
