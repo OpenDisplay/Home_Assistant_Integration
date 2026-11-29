@@ -119,6 +119,9 @@
     "authentication_error": {
       "message": "Autentizace selhala. Aktualizovat šifrovací klíč."
     },
+    "device_not_configured": {
+      "message": "Zařízení OpenDisplay nemá uloženou konfiguraci. Nakonfigurujte jej na webu OpenDisplay nebo pomocí CLI a poté znovu načtěte integraci."
+    },
     "device_not_found": {
       "message": "Bluetooth zařízení s adresou `{address}` nebylo nalezeno."
     },
@@ -127,6 +130,15 @@
     },
     "device_sleeping_ota": {
       "message": "Zařízení je v režimu spánku a nelze jej nyní aktualizovat. Probudit (stisknout tlačítko nebo počkat na další plánovanou kontrolu) a znovu spustit aktualizaci."
+    },
+    "firmware_other_major": {
+      "message": "Firmware {version} je nová hlavní verze. Přechod na ni vyžaduje kroky, které Home Assistant nemůže provést, proto ji nainstalujte mimo Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Firmware {version} nelze na tomto displeji nainstalovat: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "Aktualizace firmwaru nebyla dokončena: {detail}"
     },
     "github_rate_limited": {
       "message": "Byl dosažen limit počtu požadavků na GitHub API ({limit} požadavků za hodinu), proto nebylo možné načíst vydání firmwaru. Limit se obnoví v {reset}. Přidání GitHub tokenu v nastavení jakéhokoli zařízení OpenDisplay zvyšuje tento limit."
@@ -145,6 +157,9 @@
     },
     "multiple_errors": {
       "message": "Došlo k chybám u jednoho nebo více zařízení:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} nemá data pro ovládání panelu a nezobrazí nic. Otevřete jeho opravu v Nastavení > Opravy a přidejte je."
     },
     "nfc_content_empty": {
       "message": "Obsah NFC nesmí být prázdný."
@@ -183,22 +198,54 @@
       "message": "URL `{url}` není povolena. Přidejte ji do `allowlist_external_urls` v configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} byl aktualizován z firmwaru 2.x a stále používal svůj starý klíč. Home Assistant jej nahradil novým klíčem, který generoval displej, protože klíče 2.x jsou často slabé nebo byly sdíleny v odkazech.\n\nJiné aplikace používající tento displej, jako web OpenDisplay nebo CLI, potřebují nový klíč:\n\n`{key}`\n\nPo zkopírování vyberte **Odeslat**. Home Assistant již nový klíč používá.",
+            "title": "Nový klíč pro {name}"
+          }
+        }
+      },
+      "title": "Klíč zařízení {name} byl nahrazen"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "{name} nelze kontaktovat. Probuďte jej a znovu otevřete tuto opravu.",
+          "migration_blocked": "Home Assistant nemůže přidat data pro ovládání: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Displej nelze kontaktovat. Probuďte jej a zkuste to znovu.",
+          "write_failed": "Konfiguraci se nepodařilo zapsat nebo se nepřečetla správně. Záloha je v `opendisplay/backups` ve vaší konfigurační složce."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} používá firmware 3.0, ale jeho konfigurace neobsahuje data pro ovládání panelu, takže nezobrazuje nic. To se stává po aktualizaci z firmwaru 2.x, která ponechává starou konfiguraci. Nahrávání do {name} je odmítnuto, dokud se to neopraví.\n\nHome Assistant zapíše data pro ovládání {panel} do konfigurace {name} a zachová vše ostatní. Nejprve uloží zálohu aktuální konfigurace bez klíče, hesla WiFi a klíčů FindMy do `opendisplay/backups` ve vaší konfigurační složce.\n\nUdržujte {name} probuzený a v dosahu. Některé panely překreslují asi 30 sekund po zápisu.",
+            "title": "Přidat data pro ovládání do {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} používá firmware 3.0, ale jeho konfigurace neobsahuje data pro ovládání panelu, takže nezobrazuje nic. To se stává po aktualizaci z firmwaru 2.x, která ponechává starou konfiguraci. Nahrávání do {name} je odmítnuto, dokud se to neopraví.\n\nHome Assistant zapíše data pro ovládání {panel} do konfigurace {name} a zachová vše ostatní. Nejprve uloží zálohu aktuální konfigurace bez klíče, hesla WiFi a klíčů FindMy do `opendisplay/backups` ve vaší konfigurační složce.\n\nUdržujte {name} probuzený a v dosahu. Některé panely překreslují asi 30 sekund po zápisu.\n\n**Netestováno:** tato data pro ovládání opakují to, co firmware 2.x posílal do {panel}, ale zatím nikdo nepotvrdil, že se správně zobrazují s firmwarem 3.0. Zkontrolujte displej po dalším nahrání a zachovejte zálohu.",
+            "title": "Přidat netestovaná data pro ovládání do {name}"
+          }
+        }
+      },
+      "title": "{name} nemůže zobrazit svůj panel"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Bloky odeslané na jedno potvrzení",
           "github_token": "GitHub token (volitelný)",
-          "max_queue_size": "Maximální počet snímků v přenosu",
           "missed_cycles": "Počet vynechaných probuzení před označením za nedostupné",
           "probe_before_queue": "Zkusit připojení před zařazením do fronty",
           "queue_timeout_hours": "Časový limit obsahu ve frontě (hodiny)",
           "sleep_mode": "Způsob hlubokého spánku"
         },
         "data_description": {
-          "blocks_per_ack": "Kolik obrazových snímků zařízení přijme, než pošle jedno potvrzení během rychlého (posuvného) přenosu. Vyšší hodnoty snižují počet zpětných cest; efektivní hodnota je omezena zařízením a maximálním počtem snímků v přenosu.",
           "github_token": "Používá se pouze pro kontrolu aktualizací firmwaru přes GitHub API a platí pro všechna zařízení OpenDisplay. Bez tokenu sdílejí všechna zařízení a další nástroje v síti limit GitHubu 60 požadavků za hodinu. Jemně nastavený token bez dalších oprávnění (veřejné repozitáře, pouze pro čtení) zvyšuje limit na 5 000. Nechat prázdné pro anonymní přístup.",
-          "max_queue_size": "Maximální počet obrazových snímků současně v přenosu během rychlého (posuvného) uploadu. Vyšší hodnoty zvyšují propustnost na pomalých (proxy) spojích. Nastavit na 1 pro vypnutí rychlého přenosu a použití klasického uploadu po jednom snímku.",
           "missed_cycles": "Kolik očekávaných probuzení může zařízení vynechat, než jsou jeho entity označeny jako nedostupné.",
           "probe_before_queue": "Před zařazením obrázku do fronty pro spící zařízení provést rychlý pokus o připojení, pokud je zařízení ve skutečnosti vzhůru (vynechané reklamy, stále zapnuté rádio). Přidává maximálně několik sekund, pokud je zařízení opravdu v režimu spánku.",
           "queue_timeout_hours": "Jak dlouho obsah ve frontě pro spící zařízení čeká na probuzení, než vyprší.",

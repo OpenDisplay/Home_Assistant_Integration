@@ -119,6 +119,9 @@
     "authentication_error": {
       "message": "Autoryzacja nie powiodła się. Zaktualizuj klucz szyfrowania."
     },
+    "device_not_configured": {
+      "message": "Urządzenie OpenDisplay nie ma zapisanej konfiguracji. Skonfiguruj je za pomocą strony OpenDisplay lub CLI, a następnie przeładuj integrację."
+    },
     "device_not_found": {
       "message": "Nie znaleziono urządzenia Bluetooth o adresie `{address}`."
     },
@@ -127,6 +130,15 @@
     },
     "device_sleeping_ota": {
       "message": "Urządzenie jest uśpione i nie można go teraz zaktualizować. Obudź je (naciśnij przycisk lub poczekaj na kolejne zaplanowane sprawdzenie) i rozpocznij aktualizację ponownie."
+    },
+    "firmware_other_major": {
+      "message": "Firmware {version} to nowa główna wersja. Aktualizacja wymaga działań, których Home Assistant nie może wykonać, więc zainstaluj ją poza Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Firmware {version} nie może zostać zainstalowany na tym wyświetlaczu: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "Aktualizacja firmware nie została zakończona: {detail}"
     },
     "github_rate_limited": {
       "message": "Osiągnięto limit zapytań do API GitHub ({limit} zapytań na godzinę), więc nie można pobrać wersji firmware. Limit resetuje się o {reset}. Dodanie tokenu GitHub w opcjach dowolnego urządzenia OpenDisplay zwiększa limit."
@@ -145,6 +157,9 @@
     },
     "multiple_errors": {
       "message": "Wystąpiły błędy dla jednego lub więcej urządzeń:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} nie ma danych napędu dla swojego panelu i nic nie wyświetli. Otwórz jego naprawę w Ustawienia > Naprawy, aby je dodać."
     },
     "nfc_content_empty": {
       "message": "Zawartość NFC nie może być pusta."
@@ -183,22 +198,54 @@
       "message": "URL `{url}` nie jest dozwolony. Dodaj go do `allowlist_external_urls` w configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} zostało zaktualizowane z firmware 2.x i nadal używało starego klucza. Home Assistant zastąpił go nowym kluczem wygenerowanym przez wyświetlacz, ponieważ klucze 2.x są często słabe lub były udostępniane w linkach.\n\nInne aplikacje korzystające z tego wyświetlacza, takie jak strona OpenDisplay lub CLI, potrzebują nowego klucza:\n\n`{key}`\n\nWybierz **Wyślij** po skopiowaniu. Home Assistant już używa nowego klucza.",
+            "title": "Nowy klucz dla {name}"
+          }
+        }
+      },
+      "title": "Klucz {name} został zastąpiony"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "Nie można nawiązać połączenia z {name}. Obudź je, a następnie ponownie otwórz tę naprawę.",
+          "migration_blocked": "Home Assistant nie może dodać danych napędu: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Nie można nawiązać połączenia z wyświetlaczem. Obudź go i spróbuj ponownie.",
+          "write_failed": "Nie udało się zapisać konfiguracji lub nie odczytano jej tak, jak zapisano. Kopia zapasowa znajduje się w `opendisplay/backups` w folderze konfiguracji."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} działa na firmware 3.0, ale jego konfiguracja nie zawiera danych napędu dla panelu, więc nic nie wyświetla. Dzieje się tak po aktualizacji z firmware 2.x, która zachowuje starą konfigurację. Przesyłanie do {name} jest odrzucane, dopóki problem nie zostanie naprawiony.\n\nHome Assistant zapisuje dane napędu dla {panel} w konfiguracji {name} i zachowuje resztę. Najpierw tworzy kopię zapasową bieżącej konfiguracji, bez klucza, hasła WiFi i kluczy FindMy, w `opendisplay/backups` w folderze konfiguracji.\n\nUtrzymuj {name} obudzone i w zasięgu. Niektóre panele odświeżają się przez około 30 sekund po zapisie.",
+            "title": "Dodaj dane napędu do {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} działa na firmware 3.0, ale jego konfiguracja nie zawiera danych napędu dla panelu, więc nic nie wyświetla. Dzieje się tak po aktualizacji z firmware 2.x, która zachowuje starą konfigurację. Przesyłanie do {name} jest odrzucane, dopóki problem nie zostanie naprawiony.\n\nHome Assistant zapisuje dane napędu dla {panel} w konfiguracji {name} i zachowuje resztę. Najpierw tworzy kopię zapasową bieżącej konfiguracji, bez klucza, hasła WiFi i kluczy FindMy, w `opendisplay/backups` w folderze konfiguracji.\n\nUtrzymuj {name} obudzone i w zasięgu. Niektóre panele odświeżają się przez około 30 sekund po zapisie.\n\n**Nieprzetestowane:** te dane napędu powtarzają to, co firmware 2.x wysyłał do {panel}, ale nikt jeszcze nie potwierdził, czy wyświetla się poprawnie na firmware 3.0. Sprawdź wyświetlacz po następnym przesłaniu i zachowaj kopię zapasową.",
+            "title": "Dodaj nieprzetestowane dane napędu do {name}"
+          }
+        }
+      },
+      "title": "{name} nie może wyświetlić swojego panelu"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Bloki wysyłane na jedno potwierdzenie",
           "github_token": "Token GitHub (opcjonalny)",
-          "max_queue_size": "Maksymalna liczba ramek przesyłanych jednocześnie",
           "missed_cycles": "Przegapione cykle wybudzania przed oznaczeniem jako niedostępne",
           "probe_before_queue": "Spróbuj połączyć się przed dodaniem do kolejki",
           "queue_timeout_hours": "Limit czasu oczekiwania zawartości w kolejce (godziny)",
           "sleep_mode": "Obsługa głębokiego uśpienia"
         },
         "data_description": {
-          "blocks_per_ack": "Ile ramek obrazu urządzenie otrzymuje przed wysłaniem jednego potwierdzenia podczas szybkiego przesyłania (sliding-window). Wyższe wartości zmniejszają liczbę rund; wartość efektywna jest ograniczona przez urządzenie i maksymalną liczbę ramek w locie.",
           "github_token": "Używany tylko do sprawdzania aktualizacji firmware przez API GitHub i dotyczy każdego urządzenia OpenDisplay. Bez tokenu wszystkie urządzenia i inne narzędzia w tej samej sieci dzielą limit GitHub wynoszący 60 zapytań na godzinę. Token o ograniczonych uprawnieniach (publiczne repozytoria, tylko do odczytu) zwiększa limit do 5 000. Pozostawić puste, aby pozostać anonimowym.",
-          "max_queue_size": "Maksymalna liczba ramek obrazu utrzymywanych jednocześnie podczas szybkiego przesyłania (sliding-window). Wyższe wartości zwiększają przepustowość na wolnych (proxy) łączach. Ustaw na 1, aby wyłączyć szybki transfer i użyć klasycznego przesyłania po jednej ramce.",
           "missed_cycles": "Ile oczekiwanych wybudzeń urządzenie może przegapić, zanim jego encje zostaną oznaczone jako niedostępne.",
           "probe_before_queue": "Przed dodaniem obrazu do kolejki dla uśpionego urządzenia wykonaj jedną szybką próbę połączenia, na wypadek gdyby było faktycznie aktywne (przegapione reklamy, zawsze włączone radio). Dodaje maksymalnie kilka sekund, gdy urządzenie jest naprawdę uśpione.",
           "queue_timeout_hours": "Jak długo zawartość oczekująca w kolejce dla uśpionego urządzenia czeka na wybudzenie, zanim wygaśnie.",

@@ -69,8 +69,38 @@ announced itself over mDNS, falling back to Bluetooth otherwise.
 Devices are discovered automatically once they are in range, over Bluetooth or
 over mDNS if they are on WiFi. Confirm the discovery to add one.
 
-If a device has encryption enabled you are asked for its 32-character key. Home
-Assistant prompts you again if the key is ever rejected.
+If a device has encryption enabled you are asked for its 32-character key: the
+firmware 2.x key, or on firmware 3.0 the key of a claimed display. Home Assistant
+prompts you again if the key is ever rejected.
+
+A display that had encryption on in 2.x keeps its key through the update to 3.0.
+On the first connection Home Assistant replaces that key with a new one the
+display generates, because 2.x keys are often weak or were shared in links. A
+repair then shows the new key once, for other apps that use the display.
+
+A display updated from 2.x to 3.0 over Bluetooth keeps its old configuration,
+which has no drive data for its panel, so it draws nothing. Home Assistant then
+shows a repair and refuses uploads to it (a dry run still previews). The
+repair's **Fix** adds the drive data from the OpenDisplay panel database and
+keeps the rest of the configuration. It first saves a backup of the old
+configuration, without its key, WiFi password and FindMy keys, in
+`opendisplay/backups` in the configuration folder. The display must be awake
+and in range. When the drive data has not been confirmed on that panel yet, the
+repair says so before writing.
+
+The firmware update entity follows the firmware a display runs. On 2.x it
+offers that chip's 2.x releases; only BG22 displays install over Bluetooth. On
+3.x it offers releases of
+[Firmware_Unified](https://github.com/OpenDisplay/Firmware_Unified/releases)
+and installs them over Bluetooth on every board the release builds, ESP32
+included. The display reports its board, which names the file to take, and the
+file is checked against the release manifest first. This needs firmware 3.1 or
+newer, which reports the board; a display on 3.0 has no update entity until it
+is moved to 3.1 once with the web flasher or `opendisplay update --board`. A
+new major version is never offered: the move from 2.x to 3.0 needs you (drive
+data, claiming), so it is done outside Home Assistant. nRF displays return to
+their old firmware if the new one does not start; a BG22 waits in its
+bootloader for another try instead.
 
 Each device has options, under **Configure** on the device page:
 
@@ -81,7 +111,6 @@ Each device has options, under **Configure** on the device page:
 | **Queue timeout** | how long queued content waits for a wake before it expires |
 | **Probe before queueing** | try a quick connection first, so content reaches an awake tag immediately |
 | **Sleep after delivery** | once queued content is delivered, send the tag straight back to deep sleep instead of letting it idle for the rest of its wake window (on by default) |
-| **Blocks per ack**, **Max queue size** | Bluetooth transfer tuning; leave these alone unless transfers are unreliable |
 
 ## Usage
 

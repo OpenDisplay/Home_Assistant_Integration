@@ -119,6 +119,9 @@
     "authentication_error": {
       "message": "Autenticación fallida. Actualizar la clave de cifrado."
     },
+    "device_not_configured": {
+      "message": "El dispositivo OpenDisplay no tiene configuración almacenada. Configurarlo con el sitio web o CLI de OpenDisplay, luego recargar la integración."
+    },
     "device_not_found": {
       "message": "No se pudo encontrar el dispositivo Bluetooth con la dirección `{address}`."
     },
@@ -127,6 +130,15 @@
     },
     "device_sleeping_ota": {
       "message": "El dispositivo está en reposo y no puede actualizarse ahora. Despertarlo (presionar su botón o esperar su próxima conexión programada) y comenzar la actualización de nuevo."
+    },
+    "firmware_other_major": {
+      "message": "El firmware {version} es una nueva versión mayor. Actualizar a esta versión requiere pasos que Home Assistant no puede realizar, por lo que debe instalarse fuera de Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "El firmware {version} no se puede instalar en esta pantalla: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "La actualización del firmware no se completó: {detail}"
     },
     "github_rate_limited": {
       "message": "Se ha alcanzado el límite de solicitudes de la API de GitHub ({limit} solicitudes por hora), por lo que no se pudo obtener la versión del firmware. Se restablece a las {reset}. Agregar un token de GitHub en las opciones de cualquier dispositivo OpenDisplay aumenta el límite."
@@ -145,6 +157,9 @@
     },
     "multiple_errors": {
       "message": "Ocurrieron errores en uno o más dispositivos:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} no tiene datos de unidad para su panel y no dibujaría nada. Abrir su reparación en Configuración > Reparaciones para añadirlos."
     },
     "nfc_content_empty": {
       "message": "El contenido NFC no puede estar vacío."
@@ -183,22 +198,54 @@
       "message": "La URL `{url}` no está permitida. Agrégala a `allowlist_external_urls` en configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} se actualizó desde firmware 2.x y aún usaba su clave antigua. Home Assistant la reemplazó con una nueva clave generada por el display, porque las claves 2.x suelen ser débiles o se compartían en enlaces.\n\nOtras apps que usan este display, como el sitio web de OpenDisplay o el CLI, necesitan la nueva clave:\n\n`{key}`\n\nSeleccionar **Enviar** una vez copiada. Home Assistant ya usa la nueva clave.",
+            "title": "Nueva clave para {name}"
+          }
+        }
+      },
+      "title": "La clave de {name} fue reemplazada"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "No se pudo contactar con {name}. Activarlo y abrir esta reparación de nuevo.",
+          "migration_blocked": "Home Assistant no puede añadir los datos de unidad: {reason}"
+        },
+        "error": {
+          "cannot_connect": "No se pudo contactar con el display. Activarlo y volver a intentar.",
+          "write_failed": "No se pudo escribir la configuración, o no se leyó igual que se escribió. La copia de seguridad está en `opendisplay/backups` en la carpeta de configuración."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} ejecuta firmware 3.0, pero su configuración no tiene datos de unidad para su panel, por lo que no dibuja nada. Esto ocurre tras una actualización desde firmware 2.x, que mantiene la configuración antigua. Las cargas a {name} se rechazan hasta que se solucione.\n\nHome Assistant escribe los datos de unidad para {panel} en la configuración de {name} y mantiene todo lo demás. Primero guarda una copia de seguridad de la configuración actual, sin su clave, contraseña WiFi ni claves FindMy, en `opendisplay/backups` en la carpeta de configuración.\n\nMantener {name} activo y en rango. Algunos paneles redibujan durante unos 30 segundos tras la escritura.",
+            "title": "Añadir datos de unidad a {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} ejecuta firmware 3.0, pero su configuración no tiene datos de unidad para su panel, por lo que no dibuja nada. Esto ocurre tras una actualización desde firmware 2.x, que mantiene la configuración antigua. Las cargas a {name} se rechazan hasta que se solucione.\n\nHome Assistant escribe los datos de unidad para {panel} en la configuración de {name} y mantiene todo lo demás. Primero guarda una copia de seguridad de la configuración actual, sin su clave, contraseña WiFi ni claves FindMy, en `opendisplay/backups` en la carpeta de configuración.\n\nMantener {name} activo y en rango. Algunos paneles redibujan durante unos 30 segundos tras la escritura.\n\n**No probado:** estos datos de unidad repiten lo que el firmware 2.x enviaba a {panel}, pero nadie ha confirmado aún que dibuje correctamente con firmware 3.0. Revisar el display tras la siguiente carga y conservar la copia de seguridad.",
+            "title": "Añadir datos de unidad no probados a {name}"
+          }
+        }
+      },
+      "title": "{name} no puede dibujar su panel"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Bloques enviados por acuse de recibo",
           "github_token": "Token de GitHub (opcional)",
-          "max_queue_size": "Máximo de cuadros de carga en vuelo",
           "missed_cycles": "Ciclos de activación perdidos antes de marcar como no disponible",
           "probe_before_queue": "Intentar conectar antes de encolar",
           "queue_timeout_hours": "Tiempo de espera de contenido en cola (horas)",
           "sleep_mode": "Manejo de modo de suspensión profunda"
         },
         "data_description": {
-          "blocks_per_ack": "Cantidad de cuadros de imagen que el dispositivo recibe antes de enviar un acuse durante una carga rápida (ventana deslizante). Valores más altos reducen viajes de ida y vuelta; el valor efectivo está limitado por el dispositivo y el máximo de cuadros en vuelo.",
           "github_token": "Se usa solo para las comprobaciones de actualización de firmware contra la API de GitHub, y se aplica a todos los dispositivos OpenDisplay. Sin un token, todos los dispositivos y otras herramientas en la misma red comparten el límite de GitHub de 60 solicitudes por hora. Un token detallado sin permisos adicionales (repositorios públicos, solo lectura) lo aumenta a 5,000. Dejar vacío para permanecer anónimo.",
-          "max_queue_size": "Número máximo de cuadros de imagen mantenidos en vuelo a la vez durante una carga rápida (ventana deslizante). Valores más altos aumentan el rendimiento en enlaces lentos (proxy). Establecer en 1 para desactivar la transferencia rápida y usar la carga clásica cuadro por cuadro.",
           "missed_cycles": "Cantidad de activaciones esperadas que el dispositivo puede perder antes de que sus entidades se marquen como no disponibles.",
           "probe_before_queue": "Antes de encolar una imagen para un dispositivo en reposo, hacer un intento rápido de conexión por si está despierto (publicidad perdida, radios siempre activas). Añade como máximo unos segundos cuando el dispositivo realmente está dormido.",
           "queue_timeout_hours": "Tiempo que el contenido en cola para un dispositivo dormido espera una activación antes de expirar.",

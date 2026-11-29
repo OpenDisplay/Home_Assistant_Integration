@@ -119,6 +119,9 @@
     "authentication_error": {
       "message": "Authenticatie mislukt. Update de encryptiesleutel."
     },
+    "device_not_configured": {
+      "message": "Het OpenDisplay-apparaat heeft geen opgeslagen configuratie. Configureer het via de OpenDisplay-website of CLI en laad de integratie daarna opnieuw."
+    },
     "device_not_found": {
       "message": "Bluetooth-apparaat met adres `{address}` niet gevonden."
     },
@@ -127,6 +130,15 @@
     },
     "device_sleeping_ota": {
       "message": "Het apparaat slaapt en kan nu niet worden bijgewerkt. Wek het (druk op de knop of wacht op de volgende geplande check-in) en start de update opnieuw."
+    },
+    "firmware_other_major": {
+      "message": "Firmware {version} is een nieuwe grote versie. Overschakelen vereist stappen die Home Assistant niet voor je kan uitvoeren, installeer deze daarom buiten Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Firmware {version} kan niet op dit display worden geïnstalleerd: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "De firmware-update is niet voltooid: {detail}"
     },
     "github_rate_limited": {
       "message": "De API-limiet van GitHub is bereikt ({limit} verzoeken per uur), waardoor de firmware-release niet kon worden opgehaald. De limiet wordt gereset om {reset}. Het toevoegen van een GitHub-token in de opties van een OpenDisplay-apparaat verhoogt de limiet."
@@ -145,6 +157,9 @@
     },
     "multiple_errors": {
       "message": "Fouten opgetreden voor een of meer apparaten:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} heeft geen drive-gegevens voor zijn paneel en zou niets tekenen. Open de reparatie onder Instellingen > Reparaties om deze toe te voegen."
     },
     "nfc_content_empty": {
       "message": "NFC-inhoud mag niet leeg zijn."
@@ -183,22 +198,54 @@
       "message": "URL `{url}` is niet toegestaan. Voeg deze toe aan `allowlist_external_urls` in configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} is bijgewerkt vanaf firmware 2.x en gebruikte nog zijn oude sleutel. Home Assistant heeft deze vervangen door een nieuwe sleutel die het display genereerde, omdat 2.x-sleutels vaak zwak zijn of gedeeld werden in links.\n\nAndere apps die dit display gebruiken, zoals de OpenDisplay-website of de CLI, hebben de nieuwe sleutel nodig:\n\n`{key}`\n\nSelecteer **Verzenden** zodra je deze hebt gekopieerd. Home Assistant gebruikt al de nieuwe sleutel.",
+            "title": "Nieuwe sleutel voor {name}"
+          }
+        }
+      },
+      "title": "De sleutel van {name} is vervangen"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "{name} kon niet worden bereikt. Wek het apparaat, en open deze reparatie opnieuw.",
+          "migration_blocked": "Home Assistant kan de drive-gegevens niet toevoegen: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Het display kon niet worden bereikt. Wek het apparaat en probeer het opnieuw.",
+          "write_failed": "De configuratie kon niet worden weggeschreven, of werd niet correct teruggelezen. De backup staat in `opendisplay/backups` in je configuratiemap."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} draait firmware 3.0, maar de configuratie bevat geen drive-gegevens voor het paneel, dus er wordt niets getekend. Dit gebeurt na een update van firmware 2.x, die de oude configuratie behoudt. Uploads naar {name} worden geweigerd totdat dit is opgelost.\n\nHome Assistant schrijft de drive-gegevens voor {panel} naar de configuratie van {name} en behoudt de rest. Eerst wordt een backup gemaakt van de huidige configuratie, zonder de sleutel, WiFi-wachtwoord en FindMy-sleutels, in `opendisplay/backups` in je configuratiemap.\n\nHoud {name} wakker en binnen bereik. Sommige panelen tekenen opnieuw gedurende ongeveer 30 seconden na het wegschrijven.",
+            "title": "Drive-gegevens toevoegen aan {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} draait firmware 3.0, maar de configuratie bevat geen drive-gegevens voor het paneel, dus er wordt niets getekend. Dit gebeurt na een update van firmware 2.x, die de oude configuratie behoudt. Uploads naar {name} worden geweigerd totdat dit is opgelost.\n\nHome Assistant schrijft de drive-gegevens voor {panel} naar de configuratie van {name} en behoudt de rest. Eerst wordt een backup gemaakt van de huidige configuratie, zonder de sleutel, WiFi-wachtwoord en FindMy-sleutels, in `opendisplay/backups` in je configuratiemap.\n\nHoud {name} wakker en binnen bereik. Sommige panelen tekenen opnieuw gedurende ongeveer 30 seconden na het wegschrijven.\n\n**Ongetest:** deze drive-gegevens herhalen wat firmware 2.x naar {panel} stuurde, maar niemand heeft bevestigd dat het correct tekent met firmware 3.0. Controleer het display na de volgende upload en bewaar de backup.",
+            "title": "Ongeteste drive-gegevens toevoegen aan {name}"
+          }
+        }
+      },
+      "title": "{name} kan zijn paneel niet tekenen"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Blokken verzonden per bevestiging",
           "github_token": "GitHub-token (optioneel)",
-          "max_queue_size": "Maximaal aantal uploadframes in behandeling",
           "missed_cycles": "Gemiste wake-cycli voordat onbeschikbaar",
           "probe_before_queue": "Proberen te verbinden vóór in de wachtrij plaatsen",
           "queue_timeout_hours": "Timeout voor wachtrij-inhoud (uren)",
           "sleep_mode": "Diepe slaap afhandeling"
         },
         "data_description": {
-          "blocks_per_ack": "Aantal beeldframes dat het apparaat ontvangt voordat het één bevestiging stuurt tijdens een snelle (sliding-window) upload. Hogere waarden verminderen rondreizen; de effectieve waarde wordt begrensd door het apparaat en het maximum aantal frames in behandeling.",
           "github_token": "Alleen gebruikt voor firmware-updatecontroles via de GitHub API, en geldt voor elk OpenDisplay-apparaat. Zonder token delen alle apparaten en andere tools op hetzelfde netwerk de GitHub-limiet van 60 verzoeken per uur. Een fijnmazig token zonder extra rechten (openbare repositories, alleen-lezen) verhoogt dit tot 5.000. Leeg laten om anoniem te blijven.",
-          "max_queue_size": "Maximaal aantal beeldframes dat tegelijk in behandeling wordt gehouden tijdens een snelle (sliding-window) upload. Hogere waarden verhogen de doorvoer op trage (proxy) verbindingen. Instellen op 1 schakelt snelle overdracht uit en gebruikt de klassieke upload één frame per keer.",
           "missed_cycles": "Hoeveel verwachte wake-ups het apparaat mag missen voordat zijn entiteiten als onbeschikbaar worden gemarkeerd.",
           "probe_before_queue": "Voor het in de wachtrij plaatsen van een afbeelding voor een slapend apparaat, één snelle verbindingspoging doen voor het geval het toch wakker is (gemiste advertenties, altijd-aan radio's). Voegt maximaal enkele seconden toe als het apparaat echt slaapt.",
           "queue_timeout_hours": "Hoe lang inhoud in de wachtrij voor een slapend apparaat wacht op een wake voordat het verloopt.",
