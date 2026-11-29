@@ -108,7 +108,7 @@ DEVICE_CONFIG = GlobalConfig(
             clk_pin=0,
             reserved_pins=b"\x00" * 7,
             full_update_mC=0,
-            reserved=b"\x00" * 33,
+            reserved=b"\x00" * 4,
         )
     ],
     security_config=SecurityConfig(
