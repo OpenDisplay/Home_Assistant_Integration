@@ -43,6 +43,7 @@ from opendisplay import (
     RefreshMode,
     Sec2KeyRequiredError,
 )
+from opendisplay.models.enums import ICType
 
 from .ble_lock import ble_connection
 from .const import (
@@ -78,6 +79,14 @@ MAX_DELIVERY_ATTEMPTS = 5
 # its own ACK read; this only stops a wedged write from eating into the
 # delivery deadline. Comfortably above py-opendisplay's ACK timeout.
 SLEEP_COMMAND_TIMEOUT_S = 15.0
+
+# MCUs whose firmware wakes from 0x0053 on its own timer. On Silabs EFR32BG22
+# the command enters EM4, which only a button press or NFC can leave, so a tag
+# told to sleep there would never wake for its next refresh. Nordic firmware
+# NACKs the command; it is excluded too rather than relied on to refuse.
+SLEEP_AFTER_DELIVERY_IC_TYPES = frozenset(
+    {ICType.ESP32_S3, ICType.ESP32_C3, ICType.ESP32_C6}
+)
 
 # Sentinel distinguishing "no key" (None) from "malformed key" during resolve.
 _KEY_INVALID = object()
@@ -434,14 +443,22 @@ class DeliveryManager:
     def _should_sleep_after_delivery(self) -> bool:
         """Return True if the device should be put back to sleep now.
 
-        Only for sleepy devices with the option on, and only once nothing is
-        left to deliver: new content queued mid-drain (or a resync that could
+        Only for sleepy ESP32 devices with the option on, and only once nothing
+        is left to deliver: new content queued mid-drain (or a resync that could
         not complete) is picked up by the next advertisement in this same wake
         window instead of waiting a whole sleep cycle.
+
+        The IC check matters because ``is_sleepy`` alone is not enough: with
+        sleep mode forced on it is true even for a tag whose deep sleep is off,
+        and on a BG22 the command would leave it unable to wake on a timer
+        (see ``SLEEP_AFTER_DELIVERY_IC_TYPES``). It is read at call time, so a
+        config resync earlier in this drain is honoured.
         """
+        ic_type = self._entry.runtime_data.device_config.system.ic_type
         return (
             self._profile.is_sleepy
             and self._profile.sleep_after_delivery
+            and ic_type in SLEEP_AFTER_DELIVERY_IC_TYPES
             and not self._has_pending_work()
         )
 

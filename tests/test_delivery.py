@@ -8,6 +8,7 @@ Home Assistant's clock rather than by hand-calling a captured callback.
 
 import asyncio
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 from datetime import timedelta
 import logging
 import time
@@ -27,6 +28,7 @@ from opendisplay import (
     RefreshMode,
     Sec2KeyRequiredError,
 )
+from opendisplay.models.enums import ICType
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
@@ -61,9 +63,10 @@ from . import (
 )
 
 # Every test here is about a tag that sleeps: a device that is always awake
-# delivers immediately and never queues anything.
+# delivers immediately and never queues anything. An ESP32, the only MCU that is
+# sent back to sleep after a delivery.
 pytestmark = pytest.mark.parametrize(
-    "device_config", [make_sleepy_device_config()], ids=[""]
+    "device_config", [make_sleepy_device_config(ICType.ESP32_S3)], ids=[""]
 )
 
 
@@ -130,7 +133,9 @@ def _resyncing_device() -> MagicMock:
     )
     device.is_flex = False
     device.landing_url = MagicMock(return_value="http://landing")
-    device.config = MagicMock()
+    # Real, not a mock: the resync installs it, and sleep-after-delivery then
+    # reads its IC type.
+    device.config = make_sleepy_device_config(ICType.ESP32_S3)
     return device
 
 
@@ -711,6 +716,58 @@ async def test_sleep_is_not_sent_to_a_device_that_is_not_sleepy(
 ) -> None:
     """Only a device treated as deep-sleeping is ever told to sleep."""
     assert entry.runtime_data.sleep_profile.is_sleepy is False
+    device = _uploading_device()
+    with connects_to(device):
+        _submit(manager)
+        await manager._deliver()
+
+    device.upload_prepared_image.assert_awaited_once()
+    device.deep_sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "ic_type", [ICType.ESP32_C3, ICType.ESP32_C6], ids=["esp32-c3", "esp32-c6"]
+)
+async def test_sleep_is_sent_to_every_esp32(
+    entry: MockConfigEntry, manager: DeliveryManager, ic_type: ICType
+) -> None:
+    """Every ESP32 variant wakes from 0x0053 on its timer, so all get it."""
+    runtime = entry.runtime_data
+    runtime.device_config = replace(
+        runtime.device_config,
+        system=replace(runtime.device_config.system, ic_type=ic_type),
+    )
+    device = _uploading_device()
+    with connects_to(device):
+        _submit(manager)
+        await manager._deliver()
+
+    device.deep_sleep.assert_awaited_once_with()
+
+
+@pytest.mark.parametrize(
+    "config_entry_options", [{CONF_SLEEP_MODE: "on"}], ids=["sleep-mode-on"]
+)
+@pytest.mark.parametrize(
+    "ic_type",
+    [ICType.EFR32BG22, ICType.NRF52840, ICType.NRF52811, 0],
+    ids=["bg22", "nrf52840", "nrf52811", "unknown"],
+)
+async def test_sleep_is_never_sent_to_a_non_esp32(
+    entry: MockConfigEntry, manager: DeliveryManager, ic_type: int
+) -> None:
+    """Only ESP32 tags get 0x0053, even with sleep mode forced on.
+
+    On a BG22 the command enters EM4, which only a button or NFC can leave, so
+    the tag would never wake for its next refresh. Forcing sleep mode on makes
+    ``is_sleepy`` true whatever the power config says, so it is no guard.
+    """
+    assert entry.runtime_data.sleep_profile.is_sleepy is True
+    runtime = entry.runtime_data
+    runtime.device_config = replace(
+        runtime.device_config,
+        system=replace(runtime.device_config.system, ic_type=ic_type),
+    )
     device = _uploading_device()
     with connects_to(device):
         _submit(manager)

@@ -77,8 +77,9 @@ CONF_PROBE_BEFORE_QUEUE = "probe_before_queue"
 DEFAULT_PROBE_BEFORE_QUEUE = True
 
 # Send the deep-sleep command (0x0053) as soon as queued work has been delivered
-# to a sleepy device, instead of leaving it awake for the rest of its
-# post-activity window (sleep_timeout_ms, ~10 s by default). Best-effort: the
+# to a sleepy ESP32 device, instead of leaving it awake for the rest of its
+# post-activity window (sleep_timeout_ms, ~10 s by default). Other MCUs are
+# never sent it (see delivery.SLEEP_AFTER_DELIVERY_IC_TYPES). Best-effort: the
 # firmware rejects it on mains power or with deep sleep disabled, and a failure
 # never affects the delivery itself.
 CONF_SLEEP_AFTER_DELIVERY = "sleep_after_delivery"
