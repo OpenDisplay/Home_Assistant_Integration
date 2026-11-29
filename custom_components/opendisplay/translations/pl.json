@@ -131,6 +131,15 @@
     "device_sleeping_ota": {
       "message": "Urządzenie jest uśpione i nie można go teraz zaktualizować. Obudź je (naciśnij przycisk lub poczekaj na kolejne zaplanowane sprawdzenie) i rozpocznij aktualizację ponownie."
     },
+    "firmware_other_major": {
+      "message": "Firmware {version} to nowa główna wersja. Aktualizacja wymaga działań, których Home Assistant nie może wykonać, więc zainstaluj ją poza Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Firmware {version} nie może zostać zainstalowany na tym wyświetlaczu: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "Aktualizacja firmware nie została zakończona: {detail}"
+    },
     "github_rate_limited": {
       "message": "Osiągnięto limit zapytań do API GitHub ({limit} zapytań na godzinę), więc nie można pobrać wersji firmware. Limit resetuje się o {reset}. Dodanie tokenu GitHub w opcjach dowolnego urządzenia OpenDisplay zwiększa limit."
     },

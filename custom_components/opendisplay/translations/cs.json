@@ -131,6 +131,15 @@
     "device_sleeping_ota": {
       "message": "Zařízení je v režimu spánku a nelze jej nyní aktualizovat. Probudit (stisknout tlačítko nebo počkat na další plánovanou kontrolu) a znovu spustit aktualizaci."
     },
+    "firmware_other_major": {
+      "message": "Firmware {version} je nová hlavní verze. Přechod na ni vyžaduje kroky, které Home Assistant nemůže provést, proto ji nainstalujte mimo Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Firmware {version} nelze na tomto displeji nainstalovat: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "Aktualizace firmwaru nebyla dokončena: {detail}"
+    },
     "github_rate_limited": {
       "message": "Byl dosažen limit počtu požadavků na GitHub API ({limit} požadavků za hodinu), proto nebylo možné načíst vydání firmwaru. Limit se obnoví v {reset}. Přidání GitHub tokenu v nastavení jakéhokoli zařízení OpenDisplay zvyšuje tento limit."
     },
