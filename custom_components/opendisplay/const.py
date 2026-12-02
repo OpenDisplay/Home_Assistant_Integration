@@ -89,3 +89,23 @@ CONF_CACHED_STATE = "cached_state"
 # --- Bus events -------------------------------------------------------------
 EVENT_CONTENT_DELIVERED = f"{DOMAIN}_content_delivered"
 EVENT_CONTENT_EXPIRED = f"{DOMAIN}_content_expired"
+
+
+# States of the "Last wake" sensor and event types of the "Wake" event entity:
+# the lower-case WakeCause names (level 2, firmware publishes wake info), then
+# the two causes inferred from the reboot flag (level 1, any firmware).
+WAKE_CAUSES: list[str] = [
+    "unknown",
+    "power_on",
+    "timer",
+    "button",
+    "rtc_power_on",
+    "reset_pin",
+    "software",
+    "watchdog",
+    "brownout",
+    "nfc_field",
+    "other",
+    "scheduled",
+    "restart",
+]
