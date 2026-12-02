@@ -198,8 +198,12 @@ def _unified_board(entry: OpenDisplayConfigEntry) -> str | None:
 def _has_entity(entry: OpenDisplayConfigEntry) -> bool:
     """Whether the display gets an update entity.
 
-    On 3.x only where it can install: elsewhere it would offer an update forever.
+    Never for third-party firmware, which takes no OpenDisplay firmware (OpenDisplay
+    standard § 11.7). On 3.x only where it can install: elsewhere it would offer an
+    update forever.
     """
+    if not entry.runtime_data.firmware_update_offered:
+        return False
     return entry.runtime_data.firmware["major"] < 3 or _unified_board(entry) is not None
 
 
