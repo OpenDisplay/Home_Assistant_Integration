@@ -107,6 +107,12 @@ def firmware_version() -> FirmwareVersion:
 
 
 @pytest.fixture
+def firmware_update_offered() -> bool:
+    """OpenDisplay firmware: updates may be offered (profile.permissions)."""
+    return True
+
+
+@pytest.fixture
 def release_board() -> str | None:
     """Return the release board READ_IDENT reports; None as before firmware 3.1."""
     return None
@@ -144,6 +150,7 @@ def mock_opendisplay_connect(
     device_config: GlobalConfig,
     firmware_version: FirmwareVersion,
     release_board: str | None,
+    firmware_update_offered: bool,
 ) -> Generator[MagicMock]:
     """Yield the opendisplay.connect mock (for asserting its arguments)."""
     with (
@@ -164,6 +171,7 @@ def mock_opendisplay_connect(
         connected.__aenter__.side_effect = _enter
         connected.profile.firmware = firmware_version
         connected.profile.needs_migration = False
+        connected.profile.permissions.firmware_update = firmware_update_offered
         connected.profile.ident = (
             None
             if release_board is None

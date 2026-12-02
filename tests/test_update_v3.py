@@ -257,6 +257,39 @@ async def test_a_3x_display_reporting_no_board_has_no_entity(
     assert hass.states.get(ENTITY) is None
 
 
+@pytest.mark.parametrize("firmware_update_offered", [False])
+async def test_a_third_party_display_has_no_entity(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup_seen: Callable[[], Awaitable[None]],
+) -> None:
+    """Third-party firmware takes no OpenDisplay firmware (standard § 11.7).
+
+    Even with a release board reported, and still after a setup from the cache.
+    """
+    await setup_seen()
+
+    assert hass.states.get(ENTITY) is None
+    assert mock_config_entry.data[CONF_CACHED_STATE]["firmware_update_offered"] is False
+    assert _load_cache(mock_config_entry).firmware_update_offered is False
+
+
+async def test_a_cache_from_before_the_flag_offers_updates(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup_seen: Callable[[], Awaitable[None]],
+) -> None:
+    """A cache written before the flag existed is OpenDisplay firmware."""
+    await setup_seen()
+    cached = dict(mock_config_entry.data[CONF_CACHED_STATE])
+    cached.pop("firmware_update_offered")
+    hass.config_entries.async_update_entry(
+        mock_config_entry, data={**mock_config_entry.data, CONF_CACHED_STATE: cached}
+    )
+
+    assert _load_cache(mock_config_entry).firmware_update_offered is True
+
+
 @pytest.mark.parametrize("release_board", [None])
 async def test_an_entity_left_from_2x_is_removed(
     hass: HomeAssistant,

@@ -108,6 +108,10 @@ class OpenDisplayRuntimeData:
     # The Firmware_Unified release board READ_IDENT reports (3.1.0 on), which names
     # the file a 3.x update takes. None on older firmware or a non-release build.
     board: str | None = None
+    # Whether OpenDisplay firmware updates may be offered (py-opendisplay
+    # profile.permissions, OpenDisplay standard § 11.7): False for a display that
+    # runs third-party firmware (READ_IDENT fw_target 0x80).
+    firmware_update_offered: bool = True
     # None outside a 3.x firmware install. During one, whether the device advertised
     # a reboot: the install reloads the entry once when it ends, so the reboot it
     # causes does not reload it a second time.
@@ -126,6 +130,7 @@ class _CachedState:
     device_config: GlobalConfig
     landing_url: str | None
     board: str | None = None
+    firmware_update_offered: bool = True
 
 
 def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
@@ -141,6 +146,8 @@ def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
             device_config=device_config,
             landing_url=raw.get("landing_url"),
             board=raw.get("board"),
+            # Absent in caches written before 8.8.0: OpenDisplay firmware then.
+            firmware_update_offered=raw.get("firmware_update_offered", True),
         )
     except KeyError, ValueError, TypeError:
         return None
@@ -154,6 +161,7 @@ def _write_cache(
     is_flex: bool,
     landing_url: str | None,
     board: str | None,
+    firmware_update_offered: bool = True,
 ) -> None:
     """Persist the device state needed to set up the entry without connecting.
 
@@ -167,6 +175,7 @@ def _write_cache(
         "is_flex": is_flex,
         "landing_url": landing_url,
         "board": board,
+        "firmware_update_offered": firmware_update_offered,
     }
     existing = entry.data.get(CONF_CACHED_STATE)
     if existing is not None and all(
@@ -261,6 +270,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         device_config = cached.device_config
         landing_url = cached.landing_url
         board = cached.board
+        firmware_update_offered = cached.firmware_update_offered
         from_cache = True
     else:
         encryption_key = _get_encryption_key(entry)
@@ -287,6 +297,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     needs_migration = device.profile.needs_migration
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
+                    firmware_update_offered = device.profile.permissions.firmware_update
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -320,6 +331,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             device_config = cached.device_config
             landing_url = cached.landing_url
             board = cached.board
+            firmware_update_offered = cached.firmware_update_offered
             from_cache = True
         else:
             if stored_config is None:
@@ -374,12 +386,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         config_resync_pending=from_cache,
         mdns_last_seen=last_mdns_sighting(hass, address),
         board=board,
+        firmware_update_offered=firmware_update_offered,
     )
 
     # Persist a fresh interrogation so the next dark startup can set up from
     # cache; skip when we just loaded from cache (nothing new to store).
     if not from_cache:
-        _write_cache(hass, entry, device_config, fw, is_flex, landing_url, board)
+        _write_cache(
+            hass,
+            entry,
+            device_config,
+            fw,
+            is_flex,
+            landing_url,
+            board,
+            firmware_update_offered,
+        )
 
     # Keep entities available across sleep cycles: without this, any sleep
     # interval longer than the ~5 min staleness horizon flaps everything

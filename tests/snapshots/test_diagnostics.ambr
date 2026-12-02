@@ -26,6 +26,7 @@
       'display_modes': list([
         dict({
           'color_scheme': 1,
+          'ext': None,
           'instance_number': 0,
           'lut_slots': list([
             0,
@@ -34,6 +35,7 @@
           'name': 'full',
           'passes': 1,
           'sequence': '011200',
+          'sequence_compressed': False,
           'temp_max_c': 50,
           'temp_min_c': 0,
           'temp_policy': 0,
@@ -86,6 +88,7 @@
       'manufacturer': dict({
         'board_revision': 0,
         'board_type': 1,
+        'firmware_flags': 0,
         'manufacturer_id': 1,
         'reserved': '000000000000',
         'simple_config_configured_at': 0,
