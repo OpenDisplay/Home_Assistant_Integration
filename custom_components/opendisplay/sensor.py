@@ -28,6 +28,7 @@ from opendisplay.models.config import SensorData
 from opendisplay.models.enums import CapacityEstimator, PowerMode, SensorType
 
 from . import OpenDisplayConfigEntry
+from .const import WAKE_CAUSES
 from .coordinator import OpenDisplayUpdate
 from .entity import OpenDisplayEntity
 
@@ -102,6 +103,28 @@ def _sht40_descriptions(
     ]
 
 
+# Wake/sleep sensors exist when the coordinator tracks wakes (the firmware
+# publishes wake info, or the device deep-sleeps and the reboot flag is used).
+_LAST_WAKE_DESCRIPTION = OpenDisplaySensorEntityDescription(
+    key="last_wake",
+    translation_key="last_wake",
+    device_class=SensorDeviceClass.ENUM,
+    options=WAKE_CAUSES,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    value_fn=lambda upd: upd.wake_cause,
+)
+
+_NEXT_WAKE_DESCRIPTION = OpenDisplaySensorEntityDescription(
+    key="next_wake",
+    translation_key="next_wake",
+    device_class=SensorDeviceClass.TIMESTAMP,
+    entity_category=EntityCategory.DIAGNOSTIC,
+    value_fn=lambda upd: (
+        None if upd.next_wake is None else datetime.fromtimestamp(upd.next_wake, tz=UTC)
+    ),
+)
+
+
 _BATTERY_POWER_MODES = {PowerMode.BATTERY, PowerMode.SOLAR}
 
 _BATTERY_VOLTAGE_DESCRIPTION = OpenDisplaySensorEntityDescription(
@@ -156,6 +179,9 @@ async def async_setup_entry(
     for sensor in device_config.sensors:
         if sensor.sensor_type_enum is SensorType.SHT40:
             descriptions += _sht40_descriptions(sensor)
+
+    if coordinator.wake_tracking is not None:
+        descriptions += [_LAST_WAKE_DESCRIPTION, _NEXT_WAKE_DESCRIPTION]
 
     if power_config.power_mode_enum in _BATTERY_POWER_MODES:
         capacity_estimator = power_config.capacity_estimator or CapacityEstimator.LI_ION
