@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Pulsante {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Pulsante premuto",
-              "button_up": "Pulsante rilasciato"
-            }
-          }
-        }
+        "name": "Pulsante {number}"
       },
       "touch": {
         "name": "Tocco {number}",

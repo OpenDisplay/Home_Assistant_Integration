@@ -92,15 +92,7 @@
         },
         "event": {
             "button": {
-                "name": "Button {number}",
-                "state_attributes": {
-                    "event_type": {
-                        "state": {
-                            "button_down": "Button down",
-                            "button_up": "Button up"
-                        }
-                    }
-                }
+                "name": "Button {number}"
             },
             "touch": {
                 "name": "Touch {number}",

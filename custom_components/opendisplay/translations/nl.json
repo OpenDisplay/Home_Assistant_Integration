@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Knop {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Knop ingedrukt",
-              "button_up": "Knop losgelaten"
-            }
-          }
-        }
+        "name": "Knop {number}"
       },
       "touch": {
         "name": "Aanraking {number}",

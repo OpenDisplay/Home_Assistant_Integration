@@ -120,14 +120,6 @@
       "out": "1fe4b52f1a66",
       "src": "2dcae43716c2"
     },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "bcd890b7d63c",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "70621e79373a",
-      "src": "7f18b4912929"
-    },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "b415304a8343",
       "src": "c915d14278fc"
@@ -1029,14 +1021,6 @@
     "entity\u0000event\u0000button\u0000name": {
       "out": "76cf838efac6",
       "src": "2dcae43716c2"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "1d47b9367e9b",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "8c2301b474ea",
-      "src": "7f18b4912929"
     },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "32bb934a90a5",
@@ -1940,14 +1924,6 @@
       "out": "5c620d69f4ec",
       "src": "2dcae43716c2"
     },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "45313946a254",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "d16271a00fab",
-      "src": "7f18b4912929"
-    },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "837842a1ac38",
       "src": "c915d14278fc"
@@ -2849,14 +2825,6 @@
     "entity\u0000event\u0000button\u0000name": {
       "out": "26ed1f392213",
       "src": "2dcae43716c2"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "bace38079c90",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "4ca6cfa38863",
-      "src": "7f18b4912929"
     },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "3aad1d2fe736",
@@ -3760,14 +3728,6 @@
       "out": "294e6fa3faaa",
       "src": "2dcae43716c2"
     },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "761fe03197e8",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "695fbe3c1136",
-      "src": "7f18b4912929"
-    },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "ae3b3445c9f9",
       "src": "c915d14278fc"
@@ -4669,14 +4629,6 @@
     "entity\u0000event\u0000button\u0000name": {
       "out": "f65cca5119e6",
       "src": "2dcae43716c2"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "7a938bcacaff",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "90a22edf3186",
-      "src": "7f18b4912929"
     },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "fef3b06a2cfe",
@@ -5580,14 +5532,6 @@
       "out": "97c874f78dd0",
       "src": "2dcae43716c2"
     },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "ccd0b5875ef8",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "b9ac9ecb4a44",
-      "src": "7f18b4912929"
-    },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "b415304a8343",
       "src": "c915d14278fc"
@@ -6490,14 +6434,6 @@
       "out": "4111fd0385ea",
       "src": "2dcae43716c2"
     },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "1d1f3249eb2c",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "4d2af96bc451",
-      "src": "7f18b4912929"
-    },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "837842a1ac38",
       "src": "c915d14278fc"
@@ -7399,14 +7335,6 @@
     "entity\u0000event\u0000button\u0000name": {
       "out": "4111fd0385ea",
       "src": "2dcae43716c2"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_down": {
-      "out": "1d1f3249eb2c",
-      "src": "8352c89d20b4"
-    },
-    "entity\u0000event\u0000button\u0000state_attributes\u0000event_type\u0000state\u0000button_up": {
-      "out": "881d0dec6932",
-      "src": "7f18b4912929"
     },
     "entity\u0000event\u0000touch\u0000name": {
       "out": "837842a1ac38",
