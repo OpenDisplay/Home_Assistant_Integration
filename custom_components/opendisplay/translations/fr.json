@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Bouton {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Bouton enfoncé",
-              "button_up": "Bouton relâché"
-            }
-          }
-        }
+        "name": "Bouton {number}"
       },
       "touch": {
         "name": "Toucher {number}",

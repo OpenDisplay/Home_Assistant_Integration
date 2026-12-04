@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Przycisk {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Przycisk wciśnięty",
-              "button_up": "Przycisk zwolniony"
-            }
-          }
-        }
+        "name": "Przycisk {number}"
       },
       "touch": {
         "name": "Dotyk {number}",

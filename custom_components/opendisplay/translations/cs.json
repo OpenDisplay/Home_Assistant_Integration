@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Tlačítko {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Tlačítko stisknuto",
-              "button_up": "Tlačítko uvolněno"
-            }
-          }
-        }
+        "name": "Tlačítko {number}"
       },
       "touch": {
         "name": "Dotyk {number}",

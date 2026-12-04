@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Botón {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Botón presionado",
-              "button_up": "Botón liberado"
-            }
-          }
-        }
+        "name": "Botón {number}"
       },
       "touch": {
         "name": "Toque {number}",

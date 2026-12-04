@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from homeassistant.components.event import (
+    ButtonEventType,
     EventDeviceClass,
     EventEntity,
     EventEntityDescription,
@@ -17,6 +18,12 @@ from . import OpenDisplayConfigEntry
 from .entity import OpenDisplayEntity
 
 PARALLEL_UPDATES = 0
+
+# Library button transitions mapped to the standard button event types.
+_EVENT_TYPE_MAP = {
+    "button_down": ButtonEventType.PRESS_START,
+    "button_up": ButtonEventType.PRESS_END,
+}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -67,7 +74,7 @@ async def async_setup_entry(
                         translation_key="button",
                         translation_placeholders={"number": str(button_number)},
                         device_class=EventDeviceClass.BUTTON,
-                        event_types=["button_down", "button_up"],
+                        event_types=list(_EVENT_TYPE_MAP.values()),
                         byte_index=bi.button_data_byte_index,
                         button_id=button_id,
                     )
@@ -129,9 +136,10 @@ class OpenDisplayEventEntity(
                 if (
                     event.byte_index == self.entity_description.byte_index
                     and event.button_id == self.entity_description.button_id
-                    and event.event_type in self.event_types
+                    and (event_type := _EVENT_TYPE_MAP.get(event.event_type))
                 ):
-                    self._trigger_event(event.event_type)
+                    self._trigger_event(event_type)
+                    self.async_write_ha_state()
             self._last_processed_data = data
             self.async_write_ha_state()
 
