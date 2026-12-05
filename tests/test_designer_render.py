@@ -4,17 +4,18 @@ Maintainer ruling 2026-08-30: designer preview must never touch anything a
 real send would change -- no image-entity update, no SIGNAL_IMAGE_UPDATED
 dispatch, no delivery. These tests assert exactly that: the endpoint returns
 PNG bytes, dither modes produce different bytes, `prepare_image` receives the
-same tone/measured-palette values the send path derives for an unset
-tone_compression/measured_palette (adversarial-review finding B1: passing
-neither kwarg silently falls back to `prepare_image`'s own different
-defaults and renders wrong on any measured-palette panel), and the target's
-image entity is provably unchanged before/after a render.
+same tone/measured-palette/refine-dithering values the send path derives for
+a call that sets none of them (adversarial-review finding B1: an endpoint
+with its own idea of those values renders differently from the send on any
+measured-palette panel), and the target's image entity is provably unchanged
+before/after a render.
 """
 
 from dataclasses import replace
+import io
 from unittest.mock import AsyncMock, patch
 
-from opendisplay import DitherMode, prepare_image as real_prepare_image
+from opendisplay import ColorScheme, DitherMode, prepare_image as real_prepare_image
 from PIL import Image as PILImage
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -27,14 +28,15 @@ from custom_components.opendisplay.services import (
 
 from . import DEVICE_CONFIG
 
-# 0x21 (33) + BWR is a real entry in opendisplay.display_palettes'
-# DISPLAY_PALETTE_MAP -- i.e. a panel with a *measured* palette. The base
-# DEVICE_CONFIG fixture's panel_ic_type (0) is deliberately NOT in that map,
-# so `use_measured_palettes` is a no-op either way for it -- a parity bug
-# gated on this flag would pass unnoticed against the default fixture. Every
-# test in this module runs against a measured-palette panel instead, via the
-# `device_config` override below, so the flag actually matters.
-_MEASURED_PALETTE_IC = 0x21
+# 0x37 (55) + BWRY has a measured palette in py-opendisplay
+# (`display_palettes.MEASURED_PALETTE_FILES`). The base DEVICE_CONFIG
+# fixture's panel_ic_type (0) has none, so `use_measured_palettes` is a no-op
+# either way for it -- a parity bug gated on this flag would pass unnoticed
+# against the default fixture. Every test in this module runs against a
+# measured-palette panel instead, via the `device_config` override below, so
+# the flag actually matters.
+_MEASURED_PALETTE_IC = 55
+_MEASURED_PALETTE_SCHEME = ColorScheme.BWRY
 
 
 @pytest.fixture
@@ -44,7 +46,9 @@ def device_config():
     See _MEASURED_PALETTE_IC.
     """
     measured_display = replace(
-        DEVICE_CONFIG.displays[0], panel_ic_type=_MEASURED_PALETTE_IC
+        DEVICE_CONFIG.displays[0],
+        panel_ic_type=_MEASURED_PALETTE_IC,
+        color_scheme=_MEASURED_PALETTE_SCHEME.value,
     )
     return replace(DEVICE_CONFIG, displays=[measured_display])
 
@@ -105,7 +109,7 @@ async def _post_render(hass_client, **overrides):
     return await client.post(DESIGNER_RENDER_URL, json=body)
 
 
-def _send_paths_tone_and_measured_palettes() -> tuple[float | str, bool]:
+def _send_paths_tone_and_measured_palettes() -> tuple[float, bool]:
     """Return the send path's tone/measured-palette derivation.
 
     Validates a call carrying neither tone_compression nor measured_palette
@@ -144,6 +148,16 @@ async def test_render_malformed_payload_returns_400(
         hass_client, device_id=device_id, payload={"not": "a list"}
     )
     assert resp.status == 400
+
+
+@pytest.mark.parametrize("dither", [1, "1"])
+async def test_render_rejects_a_numeric_dither_like_drawcustom(
+    hass, hass_client, device_id, mock_render, dither
+):
+    """`dither` takes names only, exactly as `opendisplay.drawcustom` does (4.0)."""
+    resp = await _post_render(hass_client, device_id=device_id, dither=dither)
+    assert resp.status == 400
+    assert "dither" in (await resp.json())["message"]
 
 
 async def test_render_oversized_payload_returns_400(hass, hass_client, device_id):
@@ -248,16 +262,14 @@ async def test_render_prepare_image_kwargs_match_send_path_derivation(
 ):
     """Assert B1 (adversarial review).
 
-    prepare_image must get the SEND PATH's tone/measured-palette values for
-    an unset tone_compression/measured_palette, not prepare_image's own
-    different defaults (tone=0.0, use_measured_palettes=True) -- passing
-    neither kwarg silently picks up the latter and renders differently on
-    any measured-palette panel.
+    prepare_image must get the SEND PATH's tone/measured-palette/refine-
+    dithering values for a call that sets none of them -- whatever
+    SCHEMA_DRAWCUSTOM's defaults are today, not a copy of them.
 
     Patched at `services.prepare_image`, not `designer.render.prepare_image`
-    (2026-08-31 ruling): a `device_id` request now reaches `prepare_image`
-    through `_prepare_for_device` (`services.py`), the same helper the send
-    and dry-run paths share -- render.py no longer calls `prepare_image`
+    (2026-08-31 ruling): a `device_id` request reaches `prepare_image`
+    through `_prepare_frame` (`services.py`), the same helper the send and
+    dry-run paths share -- render.py no longer calls `prepare_image`
     directly for this path (it still does for the device-less `display`
     spec/Virtual-display path).
     """
@@ -272,19 +284,19 @@ async def test_render_prepare_image_kwargs_match_send_path_derivation(
     kwargs = prepare_image_spy.call_args.kwargs
     assert kwargs["tone"] == expected_tone
     assert kwargs["use_measured_palettes"] == expected_measured
+    assert kwargs["dbs"] == SCHEMA_DRAWCUSTOM({"payload": []})["refine_dithering"]
 
 
-async def test_render_uses_send_paths_defaults_not_prepare_images_own(
+async def test_render_dithers_against_the_measured_palette_like_a_send(
     hass, hass_client, device_id, mock_config_entry: MockConfigEntry, mock_render
 ):
     """Make B1 bite.
 
-    On a REAL measured-palette panel (IC 0x21 + BWR), the endpoint's actual
-    output must match what prepare_image(tone="auto",
-    use_measured_palettes=False) produces, and must DIFFER from what
-    prepare_image's own bare defaults (tone=0.0, use_measured_palettes=True)
-    would have produced -- proving the parity gap is pixel-observable, not
-    just a kwarg-inspection nicety.
+    On a REAL measured-palette panel, the endpoint's actual output must match
+    what prepare_image produces with the send path's own derived values, and
+    must DIFFER from the same frame dithered against the ideal palette --
+    proving the measured palette reaches the preview, pixel-observably, not
+    just as a kwarg-inspection nicety.
     """
     resp = await _post_render(hass_client, device_id=device_id, dither="ordered")
     assert resp.status == 200
@@ -292,39 +304,29 @@ async def test_render_uses_send_paths_defaults_not_prepare_images_own(
 
     config = mock_config_entry.runtime_data.device_config
     gradient = _gradient(296, 128)
+    tone, use_measured_palettes = _send_paths_tone_and_measured_palettes()
+    assert use_measured_palettes, "4.0 sends dither against measured palettes"
 
-    _, _, correct = real_prepare_image(
-        gradient,
-        config=config,
-        dither_mode=DitherMode.ORDERED,
-        compress=False,
-        tone="auto",
-        use_measured_palettes=False,
-    )
-    _, _, buggy = real_prepare_image(
-        gradient,
-        config=config,
-        dither_mode=DitherMode.ORDERED,
-        compress=False,
-        tone=0.0,
-        use_measured_palettes=True,
-    )
+    def _png(*, measured: bool) -> bytes:
+        _, _, frame = real_prepare_image(
+            gradient,
+            config=config,
+            dither_mode=DitherMode.ORDERED,
+            compress=False,
+            tone=tone,
+            use_measured_palettes=measured,
+        )
+        buf = io.BytesIO()
+        frame.save(buf, format="PNG")
+        return buf.getvalue()
 
-    import io
-
-    correct_bytes = io.BytesIO()
-    correct.save(correct_bytes, format="PNG")
-    buggy_bytes = io.BytesIO()
-    buggy.save(buggy_bytes, format="PNG")
-
-    assert actual_bytes == correct_bytes.getvalue(), (
+    assert actual_bytes == _png(measured=True), (
         "endpoint output must match the send path's own tone/measured-"
         "palette derivation"
     )
-    assert actual_bytes != buggy_bytes.getvalue(), (
-        "the measured-palette default gap must be pixel-observable on a "
-        "real measured-palette IC, or this test isn't exercising the bug "
-        "it's named for"
+    assert actual_bytes != _png(measured=False), (
+        "the measured palette must be pixel-observable on this panel, or "
+        "this test isn't exercising the bug it's named for"
     )
 
 

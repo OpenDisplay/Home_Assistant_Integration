@@ -14,7 +14,7 @@ the ONE remaining view that could not catch a wrong orientation before
 sending -- exactly backwards from what a preview is for.
 
 THE RULING: the render endpoint's device_id path now calls the SAME
-`_prepare_for_device` helper the send and dry-run paths use (`services.py`)
+`_prepare_frame` helper the send and dry-run paths use (`services.py`)
 -- real device capabilities, `rotate` composed onto the device's own stored
 base exactly as the send path derives it. Preview, dry run and a real send
 now all produce the identical device-facing buffer for identical inputs; a
@@ -60,7 +60,7 @@ Four properties per (base, orientation) cell now:
    `generate_image` image (captured via a `wraps=` spy, not reimplemented),
    with the REAL device capabilities (derived from `config`, not a
    synthetic logical one) and the SAME `rotate` -- i.e. exactly what
-   `_prepare_for_device` does.
+   `_prepare_frame` does.
 4. SEND EQUALITY: the endpoint's response bytes, PNG-encoded, are
    byte-identical to `_encode_png` of the buffer a real (non-preview) send
    for the same device/payload/rotate hands to `upload_prepared_image` --
@@ -342,13 +342,13 @@ async def test_endpoint_matches_send_paths_prepared_buffer_pixel_for_pixel(
     device_config,
     rotate: int,
 ) -> None:
-    """Pipeline parity: the endpoint now shares `_prepare_for_device`'s inputs.
+    """Pipeline parity: the endpoint now shares `_prepare_frame`'s inputs.
 
     Builds the reference by feeding the send path's own real
     `generate_image` output through `prepare_image` a second time,
     targeting the REAL device capabilities (derived from `config`, no
     synthetic override) with the SAME `rotate` -- exactly what
-    `_prepare_for_device` does, assembled independently here from the send
+    `_prepare_frame` does, assembled independently here from the send
     path's real artifact rather than imported from render.py/services.py.
 
     Red-first (2026-08-31): fails against the pre-fix endpoint, which
@@ -477,7 +477,7 @@ async def test_preview_matches_the_send_paths_prepared_buffer_byte_for_byte(
     `upload_prepared_image` a processed image; `_encode_png` of that image
     must be byte-identical to the render endpoint's own response body for
     the same inputs -- not merely same-shaped or same-edge, but the exact
-    same bytes, because both now go through the SAME `_prepare_for_device`
+    same bytes, because both now go through the SAME `_prepare_frame`
     call.
     """
     payload = _top_bar_payload(384, 184)

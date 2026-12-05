@@ -8,7 +8,7 @@ log line above debug.
 
 RULING REVERSED (2026-08-31, real hardware): a `device_id` preview now
 shares the exact same device-facing preparation the send and dry-run paths
-use -- `_prepare_for_device` (`services.py`), real device capabilities,
+use -- `_prepare_frame` (`services.py`), real device capabilities,
 `rotate` composed onto the device's own stored base exactly as the send
 path derives it. See `post()`'s own comment on that call for the full
 story: this used to deliberately target the LOGICAL surface instead
@@ -22,14 +22,13 @@ for it (`renderRequestBody`, `frontend/panel/drawcustom-request.js`).
 
 It shares two calls with `_drawcustom_for_device`'s send path
 (`generate_image`, then `prepare_image`'s dither/quantize step -- via
-`_prepare_for_device` for a `device_id` request), with the **same kwargs**
-the send path derives for a call carrying neither ``tone_compression`` nor
-``measured_palette`` (`tone="auto"`, `use_measured_palettes=False` --
-`SCHEMA_DRAWCUSTOM`'s own defaults, not `prepare_image`'s own defaults,
-which differ: passing neither kwarg at all silently picks up
-`prepare_image(tone=0.0, use_measured_palettes=True)` instead and renders a
-visibly different image on any panel with a measured palette). It stops
-before the send-only tail: no upload, no queue, no entity write.
+`_prepare_frame` for a `device_id` request), with the **same kwargs** the
+send path derives for a call carrying none of ``tone_compression``,
+``measured_palette`` or ``refine_dithering`` -- read from
+`SCHEMA_DRAWCUSTOM`'s own defaults, never restated here, so the preview
+follows the send path when those defaults move (they did in 4.0: tone off
+and measured palettes on). It stops before the send-only tail: no upload,
+no queue, no entity write.
 
 This is the integration's first authenticated HTTP view.
 """
@@ -51,31 +50,41 @@ from PIL import Image as PILImage
 import voluptuous as vol
 
 from custom_components.opendisplay.services import (
+    ATTR_REFINE_DITHERING,
     SCHEMA_DRAWCUSTOM,
     HADataProvider,
-    _dither_value,
     _font_search_dirs,
     _get_entry_for_device_id,
-    _prepare_for_device,
+    _prepare_frame,
+    _str_to_enum,
     preload_local_image_sources,
     render_payload_templates,
     tone_and_measured_palettes_from_call_data,
 )
-from opendisplay import ColorScheme, DeviceCapabilities, Rotation, prepare_image
+from opendisplay import (
+    ColorScheme,
+    DeviceCapabilities,
+    DitherMode,
+    FitMode,
+    Rotation,
+    prepare_image,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 DESIGNER_RENDER_URL = "/api/opendisplay/designer/render"
 
-# The send path's own runtime values for a call that supplies neither
-# tone_compression nor measured_palette, computed by validating an
-# otherwise-empty call against the REAL SCHEMA_DRAWCUSTOM and reusing the
+# The send path's own runtime values for a call that supplies none of
+# tone_compression/measured_palette/refine_dithering, computed by validating
+# an otherwise-empty call against the REAL SCHEMA_DRAWCUSTOM and reusing the
 # send path's own derivation function -- not hardcoded independently of
 # either, so a future change to the schema's defaults or the formula moves
 # this too instead of the two silently drifting apart.
+_SEND_PATH_DEFAULTS = SCHEMA_DRAWCUSTOM({"payload": []})
 _SEND_PATH_DEFAULT_TONE, _SEND_PATH_DEFAULT_USE_MEASURED_PALETTES = (
-    tone_and_measured_palettes_from_call_data(SCHEMA_DRAWCUSTOM({"payload": []}))
+    tone_and_measured_palettes_from_call_data(_SEND_PATH_DEFAULTS)
 )
+_SEND_PATH_DEFAULT_REFINE_DITHERING: bool = _SEND_PATH_DEFAULTS[ATTR_REFINE_DITHERING]
 
 # A payload this large has no legitimate live-preview use (the whole point
 # of `renderPreview` is a fast round-trip while editing) and `generate_image`
@@ -138,7 +147,7 @@ _SCHEMA = vol.Schema(
         vol.Optional("display"): _DISPLAY_SPEC_SCHEMA,
         vol.Required("payload"): vol.All(list, vol.Length(max=_MAX_ELEMENTS)),
         vol.Optional("background", default="white"): str,
-        vol.Optional("dither", default="burkes"): _dither_value,
+        vol.Optional("dither", default="burkes"): _str_to_enum(DitherMode),
         vol.Optional("rotate", default=0): vol.All(
             vol.Coerce(int), vol.In([0, 90, 180, 270])
         ),
@@ -372,7 +381,7 @@ class OpenDisplayDesignerRenderView(HomeAssistantView):
         # fall back to `prepare_image`'s own different defaults instead.
         #
         # RULING (2026-08-31, reversing the tier-2 round 2 fix below): a
-        # `device_id` request now goes through `_prepare_for_device`
+        # `device_id` request now goes through `_prepare_frame`
         # (`services.py`) -- the SAME helper the send path
         # (`_async_send_image`) and a `dry-run` call share -- with the
         # request's own `rotate` passed straight through, unmodified. That
@@ -416,14 +425,21 @@ class OpenDisplayDesignerRenderView(HomeAssistantView):
         # synthetic `GlobalConfig`) still supplies palette/panel_ic_type
         # derivation there.
         if device_id:
-            _, _, dithered = await _prepare_for_device(
-                hass,
-                entry,
-                img,
-                dither_mode=data["dither"],
-                tone=_SEND_PATH_DEFAULT_TONE,
-                rotate=Rotation(rotate),
-                use_measured_palettes=_SEND_PATH_DEFAULT_USE_MEASURED_PALETTES,
+            # compress=False: compression never changes the processed image,
+            # and this preview never uploads.
+            (_, _, dithered), _ = await hass.async_add_executor_job(
+                functools.partial(
+                    _prepare_frame,
+                    img,
+                    config,
+                    compress=False,
+                    dither_mode=data["dither"],
+                    fit=FitMode.CONTAIN,
+                    tone=_SEND_PATH_DEFAULT_TONE,
+                    rotate=Rotation(rotate),
+                    use_measured_palettes=_SEND_PATH_DEFAULT_USE_MEASURED_PALETTES,
+                    refine_dithering=_SEND_PATH_DEFAULT_REFINE_DITHERING,
+                )
             )
         else:
             preview_capabilities = DeviceCapabilities(
@@ -441,6 +457,7 @@ class OpenDisplayDesignerRenderView(HomeAssistantView):
                     compress=False,
                     tone=_SEND_PATH_DEFAULT_TONE,
                     use_measured_palettes=_SEND_PATH_DEFAULT_USE_MEASURED_PALETTES,
+                    dbs=_SEND_PATH_DEFAULT_REFINE_DITHERING,
                     rotate=Rotation.ROTATE_0,
                 )
             )

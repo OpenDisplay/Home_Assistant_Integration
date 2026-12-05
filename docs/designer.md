@@ -226,7 +226,7 @@ entity write, no dispatched signal.
 
 **For a `device_id` request** (2026-08-31 ruling, reversing the tier-2
 round 2 fix — see the root-cause note below for that history):
-`prepare_image` is reached through `_prepare_for_device` (`services.py`),
+`prepare_image` is reached through `_prepare_frame` (`services.py`),
 the **exact same helper** the real send (`_async_send_image`) and a
 `dry-run` call share — not a lookalike call built independently in
 `render.py`. That means:
@@ -237,11 +237,9 @@ the **exact same helper** the real send (`_async_send_image`) and a
 - **The request's `rotate` passed straight through**, unmodified — it
   composes with the device's own stored base rotation exactly as the send
   path's does (`effective = (base + rotate) % 360`).
-- `compress` is whatever `_prepare_for_device` derives for this device
-  (whether it accepts compressed uploads) rather than always `False` — a
-  preview never reads the compressed half of `prepare_image`'s return
-  value, so this makes no observable difference to the response, but it
-  means the render endpoint no longer special-cases that argument either.
+- `compress=False`: compression never changes the processed image, and a
+  preview never uploads, so it never reads the compressed half of
+  `prepare_image`'s return value.
 
 Preview, dry run and a real send therefore all produce the **identical**
 device-facing buffer for identical (device, payload, background, dither,
@@ -266,18 +264,19 @@ logical-surface is not even a distinct question when there is no device.
 `config` (the synthetic `GlobalConfig`) still supplies
 `panel_ic_type`/palette derivation there.
 
-`prepare_image` is called with the **same `tone`/`use_measured_palettes`
-values `_drawcustom_for_device` derives for a call that supplies neither
-`tone_compression` nor `measured_palette`** — `tone="auto"`,
-`use_measured_palettes=False` (`SCHEMA_DRAWCUSTOM`'s own defaults). This is
-deliberate and load-bearing, not incidental: passing neither kwarg at all
-would silently pick up `prepare_image`'s *own*, different defaults
-(`tone=0.0`, `use_measured_palettes=True`) instead, which render visibly
-differently on any panel with a measured palette (adversarial review
-finding B1 — `tests/test_designer_render.py`'s
-`test_render_uses_send_paths_defaults_not_prepare_images_own` pins this on
-a real measured-palette IC so the parity gap is pixel-observable, not just
-a kwarg-inspection nicety). The payload element count is capped
+`prepare_image` is called with the **same `tone`/`use_measured_palettes`/
+refine-dithering values `_drawcustom_for_device` derives for a call that
+supplies none of `tone_compression`, `measured_palette` or
+`refine_dithering`** — read from `SCHEMA_DRAWCUSTOM`'s own defaults, never
+restated in `render.py`. Since 4.0 those are tone compression off, the
+measured palette on, refine dithering off. This is deliberate and
+load-bearing: an endpoint with its own idea of these values renders
+visibly differently from the send on any panel with a measured palette
+(adversarial review finding B1 — `tests/test_designer_render.py`'s
+`test_render_dithers_against_the_measured_palette_like_a_send` pins this
+on a real measured-palette panel so the parity gap is pixel-observable,
+not just a kwarg-inspection nicety). `dither` takes names only, exactly as
+`opendisplay.drawcustom` does since 4.0. The payload element count is capped
 (`_MAX_ELEMENTS`, currently 1000, `400` above it) — see "Known gaps" for
 why `generate_image` itself still runs on the event loop rather than in an
 executor.
@@ -380,7 +379,7 @@ exactly a half turn, matching what the entity preview and a dry run already
 showed for the identical call (tier-2 round 3, above) — this endpoint's
 Display preview was the one remaining view where a wrong orientation could
 not be caught before Send. See "One shared preparation path with Send"
-above for the mechanism (`_prepare_for_device`, shared with Send and dry
+above for the mechanism (`_prepare_frame`, shared with Send and dry
 run), and `tests/test_rotation_parity.py`'s current module docstring for
 why this does not reintroduce Bug 2: the source image `generate_image`
 builds is still shaped at the transposed logical surface (`gen_width`/

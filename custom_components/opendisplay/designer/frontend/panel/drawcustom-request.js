@@ -27,11 +27,9 @@ import { rotateDeltaFor } from './rotation.js';
  * none, 1 reserved, 2 ordered halftone — the vendored `.d.ts`: "the
  * designer's preview control produces 0 or 2 today") mapped onto the
  * drawcustom service's string `dither` options (services.yaml).
- * Deliberately a string lookup, not the raw int: the service's `dither`
- * field also accepts an int matching the DitherMode enum's own value order
- * (see `_dither_value` in services.py), but that ordering isn't published
- * anywhere this panel can read — forwarding the designer's int blind would
- * gamble on an enum layout instead of the documented string vocabulary. `1`
+ * A string lookup, not the raw int: since 4.0 the service's `dither` field
+ * accepts names only, and the designer's ints were never the DitherMode
+ * enum's order anyway. `1`
  * is currently unreachable from the designer's own dither control; mapped
  * conservatively to 'ordered' pending upstream clarification (see the PR
  * body's open questions).
