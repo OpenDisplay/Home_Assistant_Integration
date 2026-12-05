@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from epaper_dithering import ColorPalette, ColorScheme
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 
-from opendisplay import Rotation
+from opendisplay import ColorScheme, Rotation
 from opendisplay.display_palettes import get_palette_for_display
 
 if TYPE_CHECKING:
@@ -47,24 +46,21 @@ def build_capabilities(
     display = entry.runtime_data.device_config.displays[0]
     cs = display.color_scheme_enum
     scheme = cs if isinstance(cs, ColorScheme) else ColorScheme.from_value(int(cs))
+    # py-opendisplay owns the palettes since epaper-dithering 7: the measured
+    # one for a measured panel, else the scheme's ideal inks. preview_rgb() is
+    # how each ink looks on the glass, which is what the canvas should show.
     palette = get_palette_for_display(display.panel_ic_type, scheme)
-    colors = (
-        palette.colors if isinstance(palette, ColorPalette) else palette.palette.colors
-    )
-    color_map: dict[str, str] = {}
-    for name, rgb in colors.items():
-        if isinstance(rgb, (tuple, list)) and len(rgb) >= 3:
-            r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
-            color_map[str(name)] = f"#{r:02x}{g:02x}{b:02x}"
+    color_map = {
+        ink.name: f"#{r:02x}{g:02x}{b:02x}"
+        for ink, (r, g, b) in zip(palette.entries, palette.preview_rgb(), strict=True)
+        if ink.name
+    }
 
     rotation = display.rotation_enum
     base = int(rotation.value if isinstance(rotation, Rotation) else rotation) % 360
     effective = (base + user_rotate_deg) % 360
     pw, ph = int(display.pixel_width), int(display.pixel_height)
     render_w, render_h = (ph, pw) if effective in (90, 270) else (pw, ph)
-    accent = (
-        palette.accent if isinstance(palette, ColorPalette) else scheme.accent_color
-    )
     return {
         "device_id": device_id,
         "pixel_width": pw,
@@ -73,8 +69,8 @@ def build_capabilities(
         "render_width": render_w,
         "render_height": render_h,
         "color_scheme": int(scheme.value),
-        "accent_color": str(accent),
+        "accent_color": scheme.accent_color,
         "available_colors": list(color_map),
         "color_map": color_map,
-        "palette_measured": isinstance(palette, ColorPalette),
+        "palette_measured": palette.measured,
     }
