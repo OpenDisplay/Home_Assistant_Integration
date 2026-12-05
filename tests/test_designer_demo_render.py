@@ -63,6 +63,7 @@ import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_component import DATA_INSTANCES
 from homeassistant.helpers.template import Template, TemplateError, is_template_string
 from homeassistant.setup import async_setup_component
 from odl_renderer.colors import WHITE, ColorResolver
@@ -181,7 +182,13 @@ async def stock_hass(hass):
     for domain in _STOCK_INTEGRATIONS:
         assert await async_setup_component(hass, domain, {domain: {}})
     await hass.async_block_till_done()
-    return hass
+    yield hass
+    # `sun.sun` lives in its own polling EntityComponent, whose interval timer
+    # outlives the hass fixture's stop on both legs (2026.11/2026.12) and fails
+    # the harness's lingering-timer check. Shut its platforms down explicitly.
+    for platform in hass.data[DATA_INSTANCES]["sun"]._platforms.values():
+        platform.async_shutdown()
+    await hass.async_block_till_done()
 
 
 @pytest.fixture
