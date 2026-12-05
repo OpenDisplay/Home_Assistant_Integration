@@ -645,12 +645,13 @@ session):
   needed fixing (see below) rather than the removal logic itself being
   wrong.
 - The render endpoint's B1 parity fix (`tests/test_designer_render.py`):
-  on a real measured-palette panel (IC `0x21` + BWR), the endpoint's actual
-  output now matches `prepare_image(tone="auto", use_measured_palettes=
-  False)` and differs from what `prepare_image`'s own bare defaults
-  (`tone=0.0, use_measured_palettes=True`) would have produced — the parity
-  gap is pixel-observable on a real measured IC, not just a kwarg-inspection
-  nicety. Verified via the test suite (`scripts/test`).
+  on a panel with a measured palette (IC `0x37` + BWRY in py-opendisplay 8),
+  the endpoint's actual output matches `prepare_image` called with the send
+  path's own derived tone/measured-palette values (from
+  `SCHEMA_DRAWCUSTOM`'s defaults) and differs from the same frame dithered
+  against the ideal palette — the parity gap is pixel-observable on a real
+  measured panel, not just a kwarg-inspection nicety. Verified via the test
+  suite (`scripts/test`).
 
 **Verified live** (second adversarial-review round, same machine, later
 session — this round's own fixes):
