@@ -72,9 +72,10 @@ jobs:
           path.write_text(text[:dev_start] + block + text[dev_end:])
           PY
 
-          # A plain `uv lock` keeps the unpinned dbus-fast at its locked
-          # version, so it would never follow the new HA.
-          uv lock --upgrade-package dbus-fast
+          # A plain `uv lock` keeps the unpinned dbus-fast and
+          # home-assistant-frontend at their locked versions, so they would
+          # never follow the new HA.
+          uv lock --upgrade-package dbus-fast --upgrade-package home-assistant-frontend
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Report the Home Assistant version this pulls in
