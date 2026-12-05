@@ -55,6 +55,7 @@ from .const import (
     CONF_PORT,
     CONF_PROBE_BEFORE_QUEUE,
     CONF_QUEUE_TIMEOUT_HOURS,
+    CONF_SLEEP_AFTER_DELIVERY,
     CONF_SLEEP_MODE,
     CONF_TLS,
     CONNECT_PROBE_DEADLINE_S,
@@ -62,6 +63,7 @@ from .const import (
     DEFAULT_MISSED_CYCLES,
     DEFAULT_PROBE_BEFORE_QUEUE,
     DEFAULT_QUEUE_TIMEOUT_HOURS,
+    DEFAULT_SLEEP_AFTER_DELIVERY,
     DEFAULT_SLEEP_MODE,
     DEFAULT_TLS_PORT,
     DOMAIN,
@@ -144,6 +146,9 @@ def _options_schema() -> vol.Schema:
             ),
             vol.Required(
                 CONF_PROBE_BEFORE_QUEUE, default=DEFAULT_PROBE_BEFORE_QUEUE
+            ): BooleanSelector(),
+            vol.Required(
+                CONF_SLEEP_AFTER_DELIVERY, default=DEFAULT_SLEEP_AFTER_DELIVERY
             ): BooleanSelector(),
             vol.Optional(CONF_GITHUB_TOKEN): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)
