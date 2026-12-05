@@ -23,7 +23,7 @@ from pathlib import Path
 
 from PIL import Image as PILImage
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay.designer.asset import (
     DESIGNER_ASSET_URL,

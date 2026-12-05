@@ -70,7 +70,7 @@ from odl_renderer.types import ElementType
 from opendisplay import ColorScheme
 from PIL import Image as PILImage
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 import yaml
 
 from custom_components.opendisplay.const import DOMAIN

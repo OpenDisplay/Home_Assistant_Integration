@@ -41,7 +41,7 @@ from unittest.mock import MagicMock
 
 from PIL import Image as PILImage
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay.const import DOMAIN
 from custom_components.opendisplay.designer.render import DESIGNER_RENDER_URL

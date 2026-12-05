@@ -1,7 +1,7 @@
 """Tests for the designer's static asset view and sidebar panel registration."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay.const import DOMAIN
 from custom_components.opendisplay.designer.panel import (
