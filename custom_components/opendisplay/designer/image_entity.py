@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Any
 import homeassistant.util.dt as dt_util
 from PIL import Image as PILImage
 
-from .capabilities import build_capabilities, resolve_device_id_for_entry
+from .capabilities import (
+    async_preload_display_palette,
+    build_capabilities,
+    resolve_device_id_for_entry,
+)
 
 if TYPE_CHECKING:
     from custom_components.opendisplay import OpenDisplayConfigEntry
@@ -53,6 +57,7 @@ async def designer_on_entity_added(
     """Publish capability attrs and a white placeholder JPEG for the designer."""
     if entry is None:
         return
+    await async_preload_display_palette(entity.hass, entry)
     entity._designer_capability_attributes = _refresh_capability_attributes(
         entity, entry
     )

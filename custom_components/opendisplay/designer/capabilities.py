@@ -36,6 +36,21 @@ def resolve_device_id_for_entry(
     return None
 
 
+async def async_preload_display_palette(
+    hass: HomeAssistant, entry: OpenDisplayConfigEntry
+) -> None:
+    """Load the display's palette file in an executor.
+
+    get_palette_for_display reads a package file on first use and caches the
+    result, so build_capabilities (synchronous, on the loop) must only ever
+    see an already-loaded palette.
+    """
+    display = entry.runtime_data.device_config.displays[0]
+    await hass.async_add_executor_job(
+        get_palette_for_display, display.panel_ic_type, display.color_scheme
+    )
+
+
 def build_capabilities(
     entry: OpenDisplayConfigEntry,
     device_id: str,

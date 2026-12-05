@@ -1,11 +1,13 @@
 """Test the OpenDisplay image platform."""
 
 from collections.abc import Awaitable, Callable
-from unittest.mock import MagicMock
+import threading
+from unittest.mock import MagicMock, patch
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from opendisplay import display_palettes
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import ClientSessionGenerator
@@ -72,6 +74,46 @@ async def test_entity_publishes_designer_capabilities(
     assert state.attributes["color_map"]
     assert isinstance(state.attributes["available_colors"], list)
     assert state.attributes["available_colors"]
+
+
+async def test_designer_capabilities_load_the_palette_off_the_event_loop(
+    hass: HomeAssistant,
+    setup_entry: Callable[[], Awaitable[None]],
+) -> None:
+    """The panel's palette file is read in an executor, never on the loop.
+
+    py-opendisplay 8 loads palettes from package files on first use. Read on
+    the loop, Home Assistant's blocking-call detector turned it into an
+    exception on a real 2026.12 instance (dev/ha run), and the entity
+    published no designer capabilities at all.
+    """
+    loop_thread = threading.current_thread()
+    reads_on_loop: list[str] = []
+    real_files = display_palettes.files
+
+    def _files(package: str):
+        root = real_files(package)
+
+        class _Root:
+            def joinpath(self, *parts: str):
+                target = root.joinpath(*parts)
+
+                class _File:
+                    def read_text(self, *args, **kwargs) -> str:
+                        if threading.current_thread() is loop_thread:
+                            reads_on_loop.append("/".join(parts))
+                        return target.read_text(*args, **kwargs)
+
+                return _File()
+
+        return _Root()
+
+    display_palettes.load_palette_file.cache_clear()
+    with patch.object(display_palettes, "files", _files):
+        await setup_entry()
+
+    assert reads_on_loop == []
+    assert hass.states.get(ENTITY).attributes["color_map"]
 
 
 async def test_fresh_entity_serves_a_placeholder_not_an_empty_image(
