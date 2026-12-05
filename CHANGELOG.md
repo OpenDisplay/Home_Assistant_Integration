@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.0...4.0.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** bump py-opendisplay to 8.9.1 ([46ae377](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/46ae3779e530399b6181c20b78730a36e3a3db7d))
+
 ## [4.0.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/3.2.0...4.0.0) (2026-12-04)
 
 
