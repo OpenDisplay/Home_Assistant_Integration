@@ -1,18 +1,24 @@
 """Test the OpenDisplay button event platform."""
 
-from unittest.mock import MagicMock
+from dataclasses import replace
+from unittest.mock import MagicMock, patch
 
 from homeassistant.components.event import ButtonEventType
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from opendisplay.models.config_json import config_to_json
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
+
+from custom_components.opendisplay.const import CONF_CACHED_STATE
 
 from . import (
     TEST_ADDRESS,
     make_binary_inputs,
     make_button_device_config,
+    make_cached_state,
+    make_sleepy_device_config,
     make_v1_service_info,
 )
 
@@ -144,6 +150,94 @@ async def test_stale_entities_removed_on_config_change(
     ]
     assert len(event_entries) == 1
     assert event_entries[0].unique_id == f"{TEST_ADDRESS}-button_0_0"
+
+
+def _button_ids(registry: er.EntityRegistry, entry: MockConfigEntry) -> set[str]:
+    return {
+        e.unique_id
+        for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.domain == "event"
+    }
+
+
+async def _set_up_dark(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    with patch(
+        "custom_components.opendisplay.async_ble_device_from_address",
+        return_value=None,
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_a_cache_written_by_3_2_0_keeps_its_buttons(
+    hass: HomeAssistant,
+    mock_two_button_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """#199: config JSON with the field names from before py-opendisplay 8.3.0."""
+    entry = mock_two_button_config_entry
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    config = config_to_json(
+        replace(
+            make_sleepy_device_config(),
+            binary_inputs=[make_binary_inputs(input_flags=0x03)],
+        )
+    )
+    for packet in config["packets"]:
+        if packet["name"] == "binary_input":
+            fields = packet["fields"]
+            fields["input_flags"] = fields.pop("isused")
+            for i in range(1, 9):
+                fields[f"reserved_pin_{i}"] = fields.pop(f"inputpin{i}")
+    cached = make_cached_state()
+    del cached["config_tlv"]
+    hass.config_entries.async_update_entry(
+        entry,
+        data={CONF_CACHED_STATE: {**cached, "config": config}},
+        minor_version=1,
+    )
+
+    await _set_up_dark(hass, entry)
+
+    assert _button_ids(entity_registry, entry) == {
+        f"{TEST_ADDRESS}-button_0_0",
+        f"{TEST_ADDRESS}-button_0_1",
+    }
+    assert entry.minor_version == 2
+    assert "config_tlv" in entry.data[CONF_CACHED_STATE]  # migrated
+
+
+async def test_a_setup_from_the_cache_removes_a_button_taken_out(
+    hass: HomeAssistant,
+    mock_two_button_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The cache reads like a live read: a button removed on purpose goes away.
+
+    After the next wake the resync writes the new config to the cache and reloads;
+    a battery device is often asleep again by then, so that setup runs from the cache.
+    """
+    entry = mock_two_button_config_entry
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    one_button = replace(
+        make_sleepy_device_config(),
+        binary_inputs=[make_binary_inputs(input_flags=0x01)],
+    )
+    hass.config_entries.async_update_entry(
+        entry, data={CONF_CACHED_STATE: make_cached_state(one_button)}
+    )
+
+    await _set_up_dark(hass, entry)
+
+    assert _button_ids(entity_registry, entry) == {f"{TEST_ADDRESS}-button_0_0"}
 
 
 async def test_press_start_event_fired(

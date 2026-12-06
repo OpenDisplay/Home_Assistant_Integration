@@ -30,8 +30,8 @@ from opendisplay.models.config import (
     SensorData,
     TouchController,
 )
-from opendisplay.models.config_json import config_to_json
 from opendisplay.models.enums import ICType, PowerMode, SensorType
+from opendisplay.protocol import serialize_config
 from pytest_homeassistant.components.bluetooth import generate_ble_device
 
 OPENDISPLAY_MANUFACTURER_ID = 9286  # 0x2446
@@ -282,8 +282,9 @@ def make_sleepy_device_config() -> GlobalConfig:
 
 def make_cached_state(config: GlobalConfig | None = None) -> dict:
     """Return the CONF_CACHED_STATE payload a previous interrogation would store."""
+    config = config if config is not None else DEVICE_CONFIG
     return {
-        "config": config_to_json(config if config is not None else DEVICE_CONFIG),
+        "config_tlv": serialize_config(config).hex(),
         "firmware": FIRMWARE_VERSION,
         "is_flex": True,
         "landing_url": LANDING_URL,
