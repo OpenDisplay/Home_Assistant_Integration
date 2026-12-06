@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Pulsante {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Pulsante premuto",
-              "button_up": "Pulsante rilasciato"
-            }
-          }
-        }
+        "name": "Pulsante {number}"
       },
       "touch": {
         "name": "Tocco {number}",
@@ -119,6 +111,9 @@
     "authentication_error": {
       "message": "Autenticazione fallita. Aggiornare la chiave di crittografia."
     },
+    "device_not_configured": {
+      "message": "Il dispositivo OpenDisplay non ha configurazioni memorizzate. Configurarlo tramite il sito OpenDisplay o CLI, quindi ricaricare l'integrazione."
+    },
     "device_not_found": {
       "message": "Impossibile trovare il dispositivo Bluetooth con indirizzo `{address}`."
     },
@@ -127,6 +122,15 @@
     },
     "device_sleeping_ota": {
       "message": "Il dispositivo è in stato di sospensione e non può essere aggiornato ora. Riattivarlo (premere il pulsante o attendere il prossimo check-in programmato) e avviare nuovamente l'aggiornamento."
+    },
+    "firmware_other_major": {
+      "message": "Il firmware {version} è una nuova versione principale. L'aggiornamento richiede operazioni che Home Assistant non può eseguire, quindi installarlo al di fuori di Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "Il firmware {version} non può essere installato su questo display: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "L'aggiornamento del firmware non è stato completato: {detail}"
     },
     "github_rate_limited": {
       "message": "È stato raggiunto il limite di richieste all'API di GitHub ({limit} richieste all'ora), quindi non è stato possibile recuperare la versione del firmware. Il limite si resetta alle {reset}. Aggiungere un token GitHub nelle opzioni di qualsiasi dispositivo OpenDisplay aumenta il limite."
@@ -145,6 +149,9 @@
     },
     "multiple_errors": {
       "message": "Si sono verificati errori per uno o più dispositivi:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} non ha dati di guida per il suo pannello e non disegnerebbe nulla. Aprire la sua riparazione in Impostazioni > Riparazioni per aggiungerli."
     },
     "nfc_content_empty": {
       "message": "Il contenuto NFC non può essere vuoto."
@@ -183,22 +190,54 @@
       "message": "L'URL `{url}` non è consentito. Aggiungerlo a `allowlist_external_urls` in configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} è stato aggiornato dal firmware 2.x e usava ancora la sua vecchia chiave. Home Assistant l'ha sostituita con una nuova chiave generata dal display, perché le chiavi 2.x sono spesso deboli o erano condivise nei link.\n\nAltre app che usano questo display, come il sito OpenDisplay o la CLI, necessitano della nuova chiave:\n\n`{key}`\n\nSelezionare **Invia** una volta copiata. Home Assistant usa già la nuova chiave.",
+            "title": "Nuova chiave per {name}"
+          }
+        }
+      },
+      "title": "La chiave di {name} è stata sostituita"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "Impossibile raggiungere {name}. Risvegliarlo, quindi aprire di nuovo questa riparazione.",
+          "migration_blocked": "Home Assistant non può aggiungere i dati di guida: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Impossibile raggiungere il display. Risvegliarlo e riprovare.",
+          "write_failed": "La configurazione non può essere scritta o non è stata letta correttamente. Il backup si trova in `opendisplay/backups` nella cartella di configurazione."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} esegue il firmware 3.0, ma la sua configurazione non ha dati di guida per il suo pannello, quindi non disegna nulla. Questo accade dopo un aggiornamento dal firmware 2.x, che mantiene la vecchia configurazione. I caricamenti a {name} sono rifiutati finché non viene risolto.\n\nHome Assistant scrive i dati di guida per {panel} nella configurazione di {name} mantenendo tutto il resto. Prima salva un backup della configurazione corrente, senza la chiave, la password WiFi e le chiavi FindMy, in `opendisplay/backups` nella cartella di configurazione.\n\nTenere {name} sveglio e nel raggio. Alcuni pannelli ridisegnano per circa 30 secondi dopo la scrittura.",
+            "title": "Aggiungere dati di guida a {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} esegue il firmware 3.0, ma la sua configurazione non ha dati di guida per il suo pannello, quindi non disegna nulla. Questo accade dopo un aggiornamento dal firmware 2.x, che mantiene la vecchia configurazione. I caricamenti a {name} sono rifiutati finché non viene risolto.\n\nHome Assistant scrive i dati di guida per {panel} nella configurazione di {name} mantenendo tutto il resto. Prima salva un backup della configurazione corrente, senza la chiave, la password WiFi e le chiavi FindMy, in `opendisplay/backups` nella cartella di configurazione.\n\nTenere {name} sveglio e nel raggio. Alcuni pannelli ridisegnano per circa 30 secondi dopo la scrittura.\n\n**Non testato:** questi dati di guida ripetono ciò che il firmware 2.x inviava a {panel}, ma nessuno ha ancora confermato che disegni correttamente con il firmware 3.0. Controllare il display dopo il prossimo caricamento e conservare il backup.",
+            "title": "Aggiungere dati di guida non testati a {name}"
+          }
+        }
+      },
+      "title": "{name} non può disegnare il suo pannello"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Blocchi inviati per ogni conferma",
           "github_token": "Token GitHub (opzionale)",
-          "max_queue_size": "Numero massimo di frame di upload in volo",
           "missed_cycles": "Cicli di risveglio mancati prima di considerare non disponibile",
           "probe_before_queue": "Provare a connettersi prima di mettere in coda",
           "queue_timeout_hours": "Timeout contenuto in coda (ore)",
           "sleep_mode": "Gestione deep sleep"
         },
         "data_description": {
-          "blocks_per_ack": "Numero di frame immagine che il dispositivo riceve prima di inviare una conferma durante un upload veloce (sliding-window). Valori più alti riducono i round trip; il valore effettivo è limitato dal dispositivo e dal massimo numero di frame in volo.",
           "github_token": "Usato solo per i controlli di aggiornamento firmware tramite l'API di GitHub, e si applica a ogni dispositivo OpenDisplay. Senza token, tutti i dispositivi e altri strumenti sulla stessa rete condividono il limite di 60 richieste all'ora di GitHub. Un token granulare senza permessi extra (repository pubblici, sola lettura) lo aumenta a 5.000. Lasciare vuoto per rimanere anonimi.",
-          "max_queue_size": "Numero massimo di frame immagine mantenuti in volo contemporaneamente durante un upload veloce (sliding-window). Valori più alti aumentano la velocità su connessioni lente (proxy). Impostare a 1 per disabilitare il trasferimento veloce e usare il caricamento classico frame per frame.",
           "missed_cycles": "Numero di risvegli attesi che il dispositivo può mancare prima che le sue entità vengano marcate come non disponibili.",
           "probe_before_queue": "Prima di mettere in coda un'immagine per un dispositivo in sospensione, effettuare un tentativo rapido di connessione nel caso sia effettivamente sveglio (advertisement mancati, radio sempre attive). Aggiunge al massimo pochi secondi se il dispositivo è davvero in sospensione.",
           "queue_timeout_hours": "Durata massima in ore per cui il contenuto in coda per un dispositivo in sospensione attende un risveglio prima di scadere.",
@@ -453,7 +492,7 @@
           "name": "Rotazione"
         },
         "tone_compression": {
-          "description": "Intensità della compressione della gamma dinamica. Lasciare vuoto per automatico.",
+          "description": "Intensità della compressione della gamma dinamica. Lasciare vuoto per nessuna compressione.",
           "name": "Compressione tono"
         }
       },

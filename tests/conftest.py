@@ -8,11 +8,12 @@ from unittest.mock import MagicMock, patch
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from opendisplay import GlobalConfig
+from opendisplay.models.firmware import FirmwareVersion
+from opendisplay.models.ident import DeviceIdent
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
-from pytest_homeassistant_custom_component.typing import RecorderInstanceContextManager
-from syrupy.assertion import SnapshotAssertion
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.bluetooth import generate_ble_device
+from pytest_homeassistant.typing import RecorderInstanceContextManager
 
 from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS
 from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY, DOMAIN
@@ -28,49 +29,31 @@ from . import (
     make_binary_inputs,
     make_button_device_config,
 )
-from .bluetooth import generate_ble_device
 
 # Every module that imports these by name needs its own patch, since patching
 # the source module would not reach the already-bound references.
 _DEVICE_NAMESPACES = (
-    "custom_components.opendisplay.OpenDisplayDevice",
-    "custom_components.opendisplay.config_flow.OpenDisplayDevice",
+    "custom_components.opendisplay.update.OpenDisplayDevice",
     "custom_components.opendisplay.services.OpenDisplayDevice",
     "custom_components.opendisplay.transport.OpenDisplayDevice",
-    "custom_components.opendisplay.update.OpenDisplayDevice",
     "custom_components.opendisplay.delivery.OpenDisplayDevice",
+)
+# Modules that connect with opendisplay.connect(). Its device's ``legacy`` is the
+# OpenDisplayDevice mock below, so tests keep asserting on that one mock.
+_CONNECT_NAMESPACES = (
+    "custom_components.opendisplay.connect",
+    "custom_components.opendisplay.config_flow.connect",
+    "custom_components.opendisplay.transport.connect",
+    "custom_components.opendisplay.repairs.connect",
+    "custom_components.opendisplay.update.connect",
 )
 _BLE_DEVICE_NAMESPACES = (
     "custom_components.opendisplay.async_ble_device_from_address",
     "custom_components.opendisplay.config_flow.async_ble_device_from_address",
     "custom_components.opendisplay.transport.async_ble_device_from_address",
     "custom_components.opendisplay.update.async_ble_device_from_address",
+    "custom_components.opendisplay.repairs.async_ble_device_from_address",
 )
-
-
-# PHCC provides this too, but whether its plugin fixture wins over syrupy's own
-# depends on plugin load order, which is not stable across the two dependency
-# groups or across platforms: without it snapshots resolve to __snapshots__/
-# instead of snapshots/ and every snapshot reads as missing. Home Assistant core
-# defines it in its own conftest for the same reason.
-@pytest.fixture
-def snapshot(snapshot: SnapshotAssertion) -> SnapshotAssertion:
-    """Use the Home Assistant snapshot extension."""
-    return snapshot.use_extension(HomeAssistantSnapshotExtension)
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Load custom_components/opendisplay as a custom integration."""
-
-
-# homeassistant 2026.7-2026.8 leaves a HaScanner expiry timer behind when the
-# bluetooth config entry unloads, which the teardown check fails on. Drop this
-# once both PHCC pins are past the release that cleans it up.
-@pytest.fixture(autouse=True)
-def expected_lingering_timers() -> bool:
-    """Tolerate the bluetooth scanner's expiry timer at teardown."""
-    return True
 
 
 @pytest.fixture(autouse=True)
@@ -92,17 +75,6 @@ async def mock_recorder_before_hass(
 @pytest.fixture(autouse=True)
 def mock_recorder(recorder_mock: object) -> None:
     """Give every test an in-memory recorder instance."""
-
-
-# Lives in core's tests/components/conftest.py, which PHCC does not ship.
-@pytest.fixture
-def entity_registry_enabled_by_default() -> Generator[None]:
-    """Ensure entities that are disabled by default get registered anyway."""
-    with patch(
-        "homeassistant.helpers.entity.Entity.entity_registry_enabled_default",
-        return_value=True,
-    ):
-        yield
 
 
 @contextmanager
@@ -129,6 +101,24 @@ def device_config() -> GlobalConfig:
 
 
 @pytest.fixture
+def firmware_version() -> FirmwareVersion:
+    """Return the firmware version the mocked device reports."""
+    return FIRMWARE_VERSION
+
+
+@pytest.fixture
+def firmware_update_offered() -> bool:
+    """OpenDisplay firmware: updates may be offered (profile.permissions)."""
+    return True
+
+
+@pytest.fixture
+def release_board() -> str | None:
+    """Return the release board READ_IDENT reports; None as before firmware 3.1."""
+    return None
+
+
+@pytest.fixture
 def is_flex() -> bool:
     """Whether the mocked device is a Flex. Override for base-model tests."""
     return True
@@ -136,7 +126,7 @@ def is_flex() -> bool:
 
 @pytest.fixture
 def mock_opendisplay_device_class(
-    device_config: GlobalConfig, is_flex: bool
+    device_config: GlobalConfig, is_flex: bool, firmware_version: FirmwareVersion
 ) -> Generator[MagicMock]:
     """Yield the OpenDisplayDevice class mock (for asserting constructor args)."""
     with (
@@ -145,7 +135,7 @@ def mock_opendisplay_device_class(
     ):
         mock_device = mock_class.return_value
         mock_device.__aenter__.return_value = mock_device
-        mock_device.read_firmware_version.return_value = FIRMWARE_VERSION
+        mock_device.read_firmware_version.return_value = firmware_version
         mock_device.config = device_config
         mock_device.is_flex = is_flex
         # Becomes the device registry's configuration_url, which rejects a
@@ -154,9 +144,49 @@ def mock_opendisplay_device_class(
         yield mock_class
 
 
+@pytest.fixture
+def mock_opendisplay_connect(
+    mock_opendisplay_device_class: MagicMock,
+    device_config: GlobalConfig,
+    firmware_version: FirmwareVersion,
+    release_board: str | None,
+    firmware_update_offered: bool,
+) -> Generator[MagicMock]:
+    """Yield the opendisplay.connect mock (for asserting its arguments)."""
+    with (
+        patch(_CONNECT_NAMESPACES[0]) as mock_fn,
+        _patch_each(_CONNECT_NAMESPACES[1:], new=mock_fn),
+    ):
+        connected = mock_fn.return_value
+        connected.legacy = mock_opendisplay_device_class.return_value
+
+        async def _enter(*_args: Any) -> MagicMock:
+            # Like Device.__aenter__: the legacy device connects first, so an
+            # error a test puts on the legacy mock's __aenter__ surfaces here.
+            await connected.legacy.__aenter__()
+            # Both hold the config read on entry; tests set it on the legacy mock.
+            connected.config.cached = connected.legacy.config
+            return connected
+
+        connected.__aenter__.side_effect = _enter
+        connected.profile.firmware = firmware_version
+        connected.profile.needs_migration = False
+        connected.profile.permissions.firmware_update = firmware_update_offered
+        connected.profile.ident = (
+            None
+            if release_board is None
+            else DeviceIdent(
+                proto_minor=0, fw_target=0, displays=(), board=release_board
+            )
+        )
+        yield mock_fn
+
+
 @pytest.fixture(autouse=True)
-def mock_opendisplay_device(mock_opendisplay_device_class: MagicMock) -> MagicMock:
-    """Mock the OpenDisplayDevice for setup entry; yields the instance mock."""
+def mock_opendisplay_device(
+    mock_opendisplay_device_class: MagicMock, mock_opendisplay_connect: MagicMock
+) -> MagicMock:
+    """Mock the device for setup entry; yields the OpenDisplayDevice instance mock."""
     return mock_opendisplay_device_class.return_value
 
 

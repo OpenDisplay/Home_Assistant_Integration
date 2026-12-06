@@ -3,31 +3,38 @@
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
     BLEConnectionError,
     BLETimeoutError,
     OpenDisplayError,
+    Sec2KeyRequiredError,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS, _get_platforms
 from custom_components.opendisplay.const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
+    CONF_HOST,
     DOMAIN,
 )
+from custom_components.opendisplay.keystore import EntryKeyStore
+from custom_components.opendisplay.repairs import needs_migration_issue_id
+from custom_components.opendisplay.transport import resolve_transport
 
 from . import (
     DEVICE_CONFIG,
     ENCRYPTION_KEY,
     LANDING_URL,
+    ZEROCONF_INFO,
     make_cached_state,
     make_sleepy_device_config,
     make_touch_device_config,
@@ -55,9 +62,9 @@ async def test_setup_encrypted_device(
     hass: HomeAssistant,
     mock_encrypted_config_entry: MockConfigEntry,
     mock_opendisplay_device: MagicMock,
-    mock_opendisplay_device_class: MagicMock,
+    mock_opendisplay_connect: MagicMock,
 ) -> None:
-    """Test setup passes the encryption key to OpenDisplayDevice."""
+    """Test setup passes the encryption key to connect()."""
     mock_opendisplay_device.is_flex = False
     mock_encrypted_config_entry.add_to_hass(hass)
 
@@ -65,9 +72,9 @@ async def test_setup_encrypted_device(
     await hass.async_block_till_done()
 
     assert mock_encrypted_config_entry.state is ConfigEntryState.LOADED
-    assert mock_opendisplay_device_class.call_args.kwargs[
-        "encryption_key"
-    ] == bytes.fromhex(ENCRYPTION_KEY)
+    assert mock_opendisplay_connect.call_args.kwargs["encryption_key"] == bytes.fromhex(
+        ENCRYPTION_KEY
+    )
 
 
 async def test_setup_device_not_found(
@@ -103,7 +110,7 @@ async def test_setup_connection_error(
     mock_config_entry.add_to_hass(hass)
 
     with patch(
-        "custom_components.opendisplay.OpenDisplayDevice",
+        "custom_components.opendisplay.connect",
         return_value=AsyncMock(__aenter__=AsyncMock(side_effect=exception)),
     ):
         await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -131,6 +138,7 @@ async def test_setup_device_registered(
         device_registry, mock_config_entry.entry_id
     )
     assert len(devices) == 1
+    assert devices[0].model == '2.9" BWR'
 
 
 @pytest.mark.parametrize(
@@ -190,6 +198,7 @@ async def test_unload_cancels_active_upload_task(
     [
         AuthenticationFailedError("wrong key"),
         AuthenticationRequiredError("auth required"),
+        Sec2KeyRequiredError(1),
     ],
 )
 async def test_setup_authentication_error(
@@ -201,7 +210,7 @@ async def test_setup_authentication_error(
     mock_config_entry.add_to_hass(hass)
 
     with patch(
-        "custom_components.opendisplay.OpenDisplayDevice",
+        "custom_components.opendisplay.connect",
         return_value=AsyncMock(__aenter__=AsyncMock(side_effect=exception)),
     ):
         await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -209,6 +218,22 @@ async def test_setup_authentication_error(
 
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     assert mock_config_entry.error_reason_translation_key == "authentication_error"
+
+
+async def test_setup_device_without_a_stored_config(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_opendisplay_device: MagicMock,
+) -> None:
+    """A reachable device with no stored config cannot be set up; no retry loop."""
+    mock_opendisplay_device.config = None
+    mock_config_entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert mock_config_entry.error_reason_translation_key == "device_not_configured"
 
 
 async def test_setup_invalid_encryption_key_format(
@@ -309,10 +334,10 @@ async def test_cache_is_not_used_for_a_non_sleepy_device(
 async def test_setup_deadline_is_treated_as_a_connect_failure(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_opendisplay_device: MagicMock,
+    mock_opendisplay_connect: MagicMock,
 ) -> None:
     """A wedged BLE link must not stall setup forever."""
-    mock_opendisplay_device.read_firmware_version.side_effect = TimeoutError
+    mock_opendisplay_connect.return_value.__aenter__.side_effect = TimeoutError
     mock_config_entry.add_to_hass(hass)
 
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -351,3 +376,93 @@ async def test_platform_selection(
     await hass.async_block_till_done()
 
     assert set(_get_platforms(mock_config_entry.runtime_data)) == expected
+
+
+async def test_setup_hands_the_entry_key_store_to_connect(
+    hass: HomeAssistant,
+    mock_encrypted_config_entry: MockConfigEntry,
+    mock_opendisplay_connect: MagicMock,
+) -> None:
+    """The library can rotate a migrated key only into a store that keeps it."""
+    mock_encrypted_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_encrypted_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    store = mock_opendisplay_connect.call_args.kwargs["key_store"]
+    assert isinstance(store, EntryKeyStore)
+    assert store.keys_to_try("any") == [bytes.fromhex(ENCRYPTION_KEY)]
+
+
+async def test_a_new_lan_address_keeps_wifi_preferred_after_the_reload(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """The sighting that brought a new address survives the reload it causes.
+
+    Otherwise a device that got a new DHCP lease is reached over BLE until it is
+    seen over mDNS again.
+    """
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=ZEROCONF_INFO
+    )
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert mock_config_entry.data[CONF_HOST] == "192.168.1.50"
+    assert resolve_transport(mock_config_entry).use_wifi is True
+
+
+async def test_a_display_that_needs_migration_raises_a_repair_issue(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_opendisplay_connect: MagicMock,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Firmware 3.0 without drive data draws nothing; the user is told how to fix it."""
+    mock_opendisplay_connect.return_value.profile.needs_migration = True
+    mock_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    issue = issue_registry.async_get_issue(
+        DOMAIN, needs_migration_issue_id(mock_config_entry)
+    )
+    assert issue is not None
+    assert issue.translation_key == "needs_migration"
+    assert issue.is_fixable is True
+    assert issue.data == {"entry_id": mock_config_entry.entry_id}
+    assert issue.translation_placeholders == {"name": mock_config_entry.title}
+
+
+async def test_a_migrated_display_clears_the_repair_issue(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Once the display has its drive data, the next setup removes the issue."""
+    mock_config_entry.add_to_hass(hass)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        needs_migration_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="needs_migration",
+    )
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        issue_registry.async_get_issue(
+            DOMAIN, needs_migration_issue_id(mock_config_entry)
+        )
+        is None
+    )

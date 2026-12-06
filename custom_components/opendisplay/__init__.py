@@ -16,7 +16,11 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryError,
+    ConfigEntryNotReady,
+)
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 from homeassistant.helpers.typing import ConfigType
@@ -26,10 +30,12 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     BLETimeoutError,
+    ColorScheme,
     GlobalConfig,
-    OpenDisplayDevice,
     OpenDisplayError,
     PartialState,
+    Sec2KeyRequiredError,
+    connect,
 )
 from opendisplay.models.config_json import config_from_json, config_to_json
 
@@ -37,8 +43,11 @@ from .ble_lock import async_get_ble_lock, ble_connection
 from .const import CONF_CACHED_STATE, CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLINE_S
 from .coordinator import OpenDisplayCoordinator
 from .delivery import DeliveryManager
+from .keystore import EntryKeyStore
+from .repairs import async_update_needs_migration_issue
 from .services import async_setup_services
 from .sleep import SleepProfile
+from .transport import last_mdns_sighting
 
 if TYPE_CHECKING:
     from opendisplay.models import FirmwareVersion
@@ -96,6 +105,17 @@ class OpenDisplayRuntimeData:
     # Label of the transport the most recent delivery completed over
     # ("wifi"/"ble"); surfaced in diagnostics. None until a delivery runs.
     last_transport: str | None = None
+    # The Firmware_Unified release board READ_IDENT reports (3.1.0 on), which names
+    # the file a 3.x update takes. None on older firmware or a non-release build.
+    board: str | None = None
+    # Whether OpenDisplay firmware updates may be offered (py-opendisplay
+    # profile.permissions, OpenDisplay standard § 11.7): False for a display that
+    # runs third-party firmware (READ_IDENT fw_target 0x80).
+    firmware_update_offered: bool = True
+    # None outside a 3.x firmware install. During one, whether the device advertised
+    # a reboot: the install reloads the entry once when it ends, so the reboot it
+    # causes does not reload it a second time.
+    install_rebooted: bool | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]
@@ -109,6 +129,8 @@ class _CachedState:
     is_flex: bool
     device_config: GlobalConfig
     landing_url: str | None
+    board: str | None = None
+    firmware_update_offered: bool = True
 
 
 def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
@@ -123,6 +145,9 @@ def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
             is_flex=raw["is_flex"],
             device_config=device_config,
             landing_url=raw.get("landing_url"),
+            board=raw.get("board"),
+            # Absent in caches written before 8.8.0: OpenDisplay firmware then.
+            firmware_update_offered=raw.get("firmware_update_offered", True),
         )
     except KeyError, ValueError, TypeError:
         return None
@@ -135,6 +160,8 @@ def _write_cache(
     firmware: FirmwareVersion,
     is_flex: bool,
     landing_url: str | None,
+    board: str | None,
+    firmware_update_offered: bool = True,
 ) -> None:
     """Persist the device state needed to set up the entry without connecting.
 
@@ -147,6 +174,8 @@ def _write_cache(
         "firmware": dict(firmware),
         "is_flex": is_flex,
         "landing_url": landing_url,
+        "board": board,
+        "firmware_update_offered": firmware_update_offered,
     }
     existing = entry.data.get(CONF_CACHED_STATE)
     if existing is not None and all(
@@ -240,6 +269,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         is_flex = cached.is_flex
         device_config = cached.device_config
         landing_url = cached.landing_url
+        board = cached.board
+        firmware_update_offered = cached.firmware_update_offered
         from_cache = True
     else:
         encryption_key = _get_encryption_key(entry)
@@ -250,20 +281,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             async with asyncio.timeout(SETUP_DEADLINE_S):
                 async with (
                     ble_connection(address, "setup interrogation"),
-                    OpenDisplayDevice(
-                        mac_address=address,
+                    connect(
+                        address=address,
                         ble_device=ble_device,
                         encryption_key=encryption_key,
+                        # Lets the library replace a key migrated from 2.x (§ 10.5).
+                        key_store=EntryKeyStore(hass, entry),
                     ) as device,
                 ):
-                    fw = await device.read_firmware_version()
-                    is_flex = device.is_flex
+                    fw = device.profile.firmware
+                    is_flex = device.legacy.is_flex
                     # Capture while connected: landing_url() reads the advertised name.
-                    landing_url = device.landing_url()
-            device_config = device.config
-            if TYPE_CHECKING:
-                assert device_config is not None
-        except (AuthenticationFailedError, AuthenticationRequiredError) as err:
+                    landing_url = device.legacy.landing_url()
+                    stored_config = device.config.cached
+                    needs_migration = device.profile.needs_migration
+                    ident = device.profile.ident
+                    board = ident.board if ident is not None else None
+                    firmware_update_offered = device.profile.permissions.firmware_update
+        except (
+            AuthenticationFailedError,
+            AuthenticationRequiredError,
+            Sec2KeyRequiredError,
+        ) as err:
             _LOGGER.warning(
                 "%s: device rejected the encryption key during setup (%s); "
                 "reauthentication required",
@@ -291,7 +330,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             is_flex = cached.is_flex
             device_config = cached.device_config
             landing_url = cached.landing_url
+            board = cached.board
+            firmware_update_offered = cached.firmware_update_offered
             from_cache = True
+        else:
+            if stored_config is None:
+                raise ConfigEntryError(
+                    translation_domain=DOMAIN,
+                    translation_key="device_not_configured",
+                )
+            device_config = stored_config
+            async_update_needs_migration_issue(hass, entry, needs_migration)
 
     # Imported here rather than at module scope because update.py imports from
     # this module — a top-level import would be circular. Sharing the formatter
@@ -306,9 +355,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     display = device_config.displays[0]
     color_scheme_enum = display.color_scheme_enum
     color_scheme = (
-        str(color_scheme_enum)
-        if isinstance(color_scheme_enum, int)
-        else color_scheme_enum.name
+        color_scheme_enum.name
+        if isinstance(color_scheme_enum, ColorScheme)
+        else str(color_scheme_enum)
     )
     size = (
         f'{display.screen_diagonal_inches:.1f}"'
@@ -335,12 +384,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         sleep_profile=profile,
         ble_lock=async_get_ble_lock(address),
         config_resync_pending=from_cache,
+        mdns_last_seen=last_mdns_sighting(hass, address),
+        board=board,
+        firmware_update_offered=firmware_update_offered,
     )
 
     # Persist a fresh interrogation so the next dark startup can set up from
     # cache; skip when we just loaded from cache (nothing new to store).
     if not from_cache:
-        _write_cache(hass, entry, device_config, fw, is_flex, landing_url)
+        _write_cache(
+            hass,
+            entry,
+            device_config,
+            fw,
+            is_flex,
+            landing_url,
+            board,
+            firmware_update_offered,
+        )
 
     # Keep entities available across sleep cycles: without this, any sleep
     # interval longer than the ~5 min staleness horizon flaps everything
@@ -370,9 +431,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         For sleepy devices the firmware's unpersisted reboot flag makes every
         wake look like a reboot, and a reconnecting reload races the wake
         window; route to an opportunistic config resync instead. Non-sleepy
-        devices keep the reload behavior.
+        devices keep the reload behavior. A firmware install reloads by itself.
         """
-        if profile.is_sleepy:
+        runtime = entry.runtime_data
+        if runtime.install_rebooted is not None:
+            runtime.install_rebooted = True
+        elif profile.is_sleepy:
             manager.request_config_resync()
         else:
             hass.async_create_task(_async_reload_after_reboot(hass, entry))

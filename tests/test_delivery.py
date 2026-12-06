@@ -7,6 +7,7 @@ Home Assistant's clock rather than by hand-calling a captured callback.
 """
 
 import asyncio
+from collections.abc import AsyncGenerator
 from datetime import timedelta
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,23 +21,21 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     RefreshMode,
+    Sec2KeyRequiredError,
 )
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
 )
+from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 
 from custom_components.opendisplay import delivery as delivery_mod
 from custom_components.opendisplay.binary_sensor import OpenDisplayUpdatePendingSensor
 from custom_components.opendisplay.ble_lock import async_get_ble_lock, ble_connection
 from custom_components.opendisplay.const import (
-    CONF_BLOCKS_PER_ACK,
     CONF_ENCRYPTION_KEY,
-    CONF_MAX_QUEUE_SIZE,
-    DEFAULT_BLOCKS_PER_ACK,
-    DEFAULT_MAX_QUEUE_SIZE,
     EVENT_CONTENT_DELIVERED,
     EVENT_CONTENT_EXPIRED,
 )
@@ -50,7 +49,6 @@ from . import (
     make_sleepy_device_config,
     make_v1_service_info,
 )
-from .bluetooth import inject_bluetooth_service_info
 
 # Every test here is about a tag that sleeps: a device that is always awake
 # delivers immediately and never queues anything.
@@ -73,9 +71,15 @@ async def entry(mock_config_entry: MockConfigEntry, setup_entry) -> MockConfigEn
 
 
 @pytest.fixture
-def manager(hass: HomeAssistant, entry: MockConfigEntry) -> DeliveryManager:
+async def manager(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> AsyncGenerator[DeliveryManager]:
     """Return a manager bound to the real entry, as async_setup_entry builds one."""
-    return DeliveryManager(hass, entry)
+    mgr = DeliveryManager(hass, entry)
+    yield mgr
+    # Unloading the entry shuts down the entry's own manager, not this one, so
+    # its expiry timer would otherwise outlive the test.
+    await mgr.async_shutdown()
 
 
 def _submit(mgr: DeliveryManager, device_id: str = "dev1", **overrides):
@@ -84,7 +88,6 @@ def _submit(mgr: DeliveryManager, device_id: str = "dev1", **overrides):
         "prepared": (b"img", None, object()),
         "refresh_mode": RefreshMode.FULL,
         "partial_state": MagicMock(),
-        "use_measured_palettes": False,
         "preview_jpeg": b"jpeg",
         "device_id": device_id,
     }
@@ -258,8 +261,10 @@ async def test_drain_gives_up_after_max_attempts(
         # Issue #91's real case: firmware status 0x03 (encryption not
         # configured) surfaces as AuthenticationRequiredError.
         AuthenticationRequiredError("device has no encryption configured"),
+        # A claimed firmware 3.0 device that none of the keys opens.
+        Sec2KeyRequiredError(1),
     ],
-    ids=["failed", "required"],
+    ids=["failed", "required", "sec2"],
 )
 async def test_drain_auth_failure_pauses_and_starts_reauth(
     hass: HomeAssistant, manager: DeliveryManager, auth_error: Exception
@@ -285,8 +290,9 @@ async def test_drain_auth_failure_pauses_and_starts_reauth(
     [
         AuthenticationFailedError("wrong key"),
         AuthenticationRequiredError("device has no encryption configured"),
+        Sec2KeyRequiredError(1),
     ],
-    ids=["failed", "required"],
+    ids=["failed", "required", "sec2"],
 )
 async def test_auth_failure_stops_a_resync_only_retry_loop(
     hass: HomeAssistant, manager: DeliveryManager, auth_error: Exception
@@ -403,7 +409,7 @@ async def test_a_malformed_stored_key_pauses_without_looping(
 
 
 async def test_submitting_after_an_expiry_reports_auth_not_the_stale_expiry(
-    manager: DeliveryManager,
+    hass: HomeAssistant, manager: DeliveryManager
 ) -> None:
     """Auth failure, then expiry, then new content: the error must read "auth".
 
@@ -414,7 +420,8 @@ async def test_submitting_after_an_expiry_reports_auth_not_the_stale_expiry(
         _submit(manager)
         await manager._deliver()
 
-        manager._expire_upload(manager._pending_upload)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=25))
+        await hass.async_block_till_done()
         assert manager.state.last_error == "expired"
 
         _submit(manager, device_id="dev2")
@@ -437,7 +444,8 @@ async def test_auth_paused_reaches_the_entities(
         _submit(manager)
         await manager._deliver()
         # Expiry lands after the pause and overwrites last_error.
-        manager._expire_upload(manager._pending_upload)
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=25))
+        await hass.async_block_till_done()
 
     assert manager.state.last_error == "expired"
     assert manager.state.auth_paused is True
@@ -498,33 +506,6 @@ async def test_shutdown_detaches_from_wakes_and_cancels_the_expiry(
 
 
 # --- what reaches the library ----------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("options", "blocks_per_ack", "max_queue_size"),
-    [
-        ({}, DEFAULT_BLOCKS_PER_ACK, DEFAULT_MAX_QUEUE_SIZE),
-        ({CONF_BLOCKS_PER_ACK: 4, CONF_MAX_QUEUE_SIZE: 1}, 4, 1),
-    ],
-    ids=["defaults", "configured"],
-)
-async def test_drain_threads_the_pipe_options(
-    hass: HomeAssistant,
-    entry: MockConfigEntry,
-    manager: DeliveryManager,
-    options: dict,
-    blocks_per_ack: int,
-    max_queue_size: int,
-) -> None:
-    """The sliding-window options reach the OpenDisplayDevice constructor."""
-    hass.config_entries.async_update_entry(entry, options=options)
-    device = _uploading_device()
-    with connects_to(device) as constructor:
-        _submit(manager)
-        await manager._deliver()
-
-    assert constructor.call_args.kwargs["blocks_per_ack"] == blocks_per_ack
-    assert constructor.call_args.kwargs["max_queue_size"] == max_queue_size
 
 
 async def test_drain_passes_state_and_refresh_mode(manager: DeliveryManager) -> None:

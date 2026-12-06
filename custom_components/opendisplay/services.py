@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
 from datetime import UTC, datetime, timedelta
-from enum import IntEnum
+from enum import Enum
 import functools
 import importlib
 import io
@@ -49,6 +49,7 @@ from opendisplay import (
     ColorScheme,
     DitherMode,
     FitMode,
+    GlobalConfig,
     LedFlashConfig,
     LedFlashStep,
     NfcNotSupportedError,
@@ -59,23 +60,18 @@ from opendisplay import (
     PartialState,
     RefreshMode,
     Rotation,
+    Sec2KeyRequiredError,
     prepare_image,
+    preview_image,
 )
 
 if TYPE_CHECKING:
     from . import OpenDisplayConfigEntry
 
 from .ble_lock import ble_connection
-from .const import (
-    CONF_BLOCKS_PER_ACK,
-    CONF_ENCRYPTION_KEY,
-    CONF_MAX_QUEUE_SIZE,
-    DEFAULT_BLOCKS_PER_ACK,
-    DEFAULT_MAX_QUEUE_SIZE,
-    DOMAIN,
-    SIGNAL_IMAGE_UPDATED,
-)
+from .const import CONF_ENCRYPTION_KEY, DOMAIN, SIGNAL_IMAGE_UPDATED
 from .delivery import DELIVERY_DEADLINE_S, DeliveryReceipt
+from .repairs import async_display_needs_migration
 from .transport import async_run_with_fallback
 
 ATTR_IMAGE = "image"
@@ -106,28 +102,16 @@ _NFC_RECORD_TYPE_ENUM: dict[str, NfcRecordType] = {
 }
 
 
-def _str_to_int_enum(enum_class: type[IntEnum]) -> Callable[[str], Any]:
+def _str_to_enum(enum_class: type[Enum]) -> Callable[[str], Any]:
     """Convert a lowercase enum name string to an enum member."""
     members = {m.name.lower(): m for m in enum_class}
 
-    def validate(value: str) -> IntEnum:
+    def validate(value: str) -> Enum:
         if (result := members.get(value)) is None:
             raise vol.Invalid(f"Invalid value: {value}")
         return result
 
     return validate
-
-
-def _dither_value(value: Any) -> DitherMode:
-    """Accept new dither names ("ordered") and legacy numeric values (0/1/2...)."""
-    if isinstance(value, (int, float)) or (
-        isinstance(value, str) and value.lstrip("-").isdigit()
-    ):
-        try:
-            return DitherMode(int(value))
-        except ValueError as err:
-            raise vol.Invalid(f"Invalid dither value: {value}") from err
-    return _str_to_int_enum(DitherMode)(value)
 
 
 def _valid_melody(value: str) -> str:
@@ -164,7 +148,7 @@ def _refresh_type_value(value: Any) -> RefreshMode:
         except ValueError as err:
             raise vol.Invalid(f"Invalid refresh_type: {value}") from err
         return mode
-    return _str_to_int_enum(RefreshMode)(value)
+    return _str_to_enum(RefreshMode)(value)
 
 
 SCHEMA_UPLOAD_IMAGE = vol.Schema(
@@ -176,9 +160,9 @@ SCHEMA_UPLOAD_IMAGE = vol.Schema(
         vol.Optional(ATTR_ROTATION, default=Rotation.ROTATE_0): vol.All(
             vol.Coerce(int), vol.Coerce(Rotation)
         ),
-        vol.Optional(ATTR_DITHER_MODE, default="burkes"): _str_to_int_enum(DitherMode),
+        vol.Optional(ATTR_DITHER_MODE, default="burkes"): _str_to_enum(DitherMode),
         vol.Optional(ATTR_REFRESH_MODE, default="full"): _refresh_type_value,
-        vol.Optional(ATTR_FIT_MODE, default="contain"): _str_to_int_enum(FitMode),
+        vol.Optional(ATTR_FIT_MODE, default="contain"): _str_to_enum(FitMode),
         vol.Optional(ATTR_TONE_COMPRESSION): vol.All(
             vol.Coerce(float), vol.Range(min=0.0, max=100.0)
         ),
@@ -198,13 +182,13 @@ SCHEMA_DRAWCUSTOM = vol.Schema(
         vol.Optional("rotate", default=0): vol.All(
             vol.Coerce(int), vol.In([0, 90, 180, 270])
         ),
-        vol.Optional("dither", default="burkes"): _dither_value,
+        vol.Optional("dither", default="burkes"): _str_to_enum(DitherMode),
         vol.Optional("refresh_type", default="full"): _refresh_type_value,
         vol.Optional(ATTR_TONE_COMPRESSION): vol.All(
             vol.Coerce(float), vol.Range(min=0.0, max=100.0)
         ),
         vol.Optional(ATTR_REFINE_DITHERING, default=False): cv.boolean,
-        vol.Optional(ATTR_USE_MEASURED_PALETTES, default=False): cv.boolean,
+        vol.Optional(ATTR_USE_MEASURED_PALETTES, default=True): cv.boolean,
         vol.Optional("dry-run", default=False): cv.boolean,
     },
     extra=vol.REMOVE_EXTRA,  # silently drop legacy keys (ttl, preload_type, preload_lut, ...)
@@ -440,37 +424,33 @@ class _DeviceUnavailable(Exception):
     """
 
 
-# Probe budget for a probably-asleep tag: one connect attempt, short timeout.
-# 5 s is >2x the observed 1-3 s connect-during-window latency (plus proxy
-# slack), so a genuinely awake tag connects comfortably, while a dark ESP32
-# (radio fully off in timer deep sleep) costs at most ~5 s before queuing —
-# vs the ~40 s default budget (4 attempts x 10 s). Deliberately below both the
-# 10 s wake window and the 15 s freshness horizon (wake_window_s +
-# FRESHNESS_SLACK_S), so a probe triggered by a just-missed advert still lands
-# inside the window it is betting on.
-PROBE_CONNECT_TIMEOUT_S = 5.0
-PROBE_MAX_ATTEMPTS = 1
+# Probe budget for a probably-asleep tag: a deadline on the whole connect (link,
+# firmware version, identity, security, config). The link takes 1-3 s inside a
+# wake window and the reads about as long again (plus proxy slack), so an awake
+# tag connects comfortably, while a dark ESP32 (radio fully off in timer deep
+# sleep) costs at most ~8 s before queuing — vs the ~40 s default budget
+# (4 attempts x 10 s). Deliberately below both the 10 s wake window and the 15 s
+# freshness horizon (wake_window_s + FRESHNESS_SLACK_S), so a probe triggered by
+# a just-missed advert still lands inside the window it is betting on.
+PROBE_CONNECT_DEADLINE_S = 8.0
 
 
 async def _async_connect_and_run(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
     action: Callable[[OpenDisplayDevice], Awaitable[None]],
-    use_measured_palettes: bool = False,
     reraise_ble: bool = False,
     *,
-    connect_timeout: float | None = None,
-    max_attempts: int | None = None,
+    connect_deadline: float | None = None,
 ) -> None:
     """Resolve BLE device, open a connection, run action, handle auth errors.
 
     When ``reraise_ble`` is set, a missing connectable device or a BLE
     connect/timeout failure raises ``_DeviceUnavailable`` instead of a
     translated ``device_not_found``/``upload_error``, so the caller can defer
-    the work to the delivery queue. ``connect_timeout``/``max_attempts``
-    override the library's connect budget (10 s x 4 attempts) — used by the
-    probe path to bound a likely-doomed attempt; ``None`` keeps the library
-    defaults. All other behavior is unchanged.
+    the work to the delivery queue. ``connect_deadline`` bounds the connect —
+    used by the probe path to give up quickly on a likely-doomed attempt;
+    ``None`` keeps the library's own budget (10 s x 4 attempts).
     """
     address = entry.unique_id
     assert address is not None
@@ -519,24 +499,6 @@ async def _async_connect_and_run(
             translation_domain=DOMAIN, translation_key="authentication_error"
         ) from err
 
-    base_kwargs: dict[str, Any] = {
-        "config": entry.runtime_data.device_config,
-        "use_measured_palettes": use_measured_palettes,
-        "encryption_key": encryption_key,
-    }
-    if connect_timeout is not None:
-        base_kwargs["timeout"] = connect_timeout
-    if max_attempts is not None:
-        base_kwargs["max_attempts"] = max_attempts
-    # Sliding-window pipe-transfer tuning (max_queue_size == 1 disables it).
-    options = entry.options
-    base_kwargs["blocks_per_ack"] = options.get(
-        CONF_BLOCKS_PER_ACK, DEFAULT_BLOCKS_PER_ACK
-    )
-    base_kwargs["max_queue_size"] = options.get(
-        CONF_MAX_QUEUE_SIZE, DEFAULT_MAX_QUEUE_SIZE
-    )
-
     try:
         # Serialize all access to this tag: the device has a single link (BLE or
         # the one-client WiFi/LAN endpoint) and the library has no per-address
@@ -559,8 +521,9 @@ async def _async_connect_and_run(
                 hass,
                 entry,
                 action,
-                base_kwargs=base_kwargs,
+                encryption_key=encryption_key,
                 ble_unavailable=_ble_unavailable,
+                connect_deadline=connect_deadline,
             )
     except TimeoutError as err:
         raise HomeAssistantError(
@@ -570,7 +533,11 @@ async def _async_connect_and_run(
                 "error": f"operation exceeded {DELIVERY_DEADLINE_S:.0f}s deadline"
             },
         ) from err
-    except (AuthenticationFailedError, AuthenticationRequiredError) as err:
+    except (
+        AuthenticationFailedError,
+        AuthenticationRequiredError,
+        Sec2KeyRequiredError,
+    ) as err:
         _LOGGER.warning(
             "%s: device rejected the encryption key (%s); reauthentication required",
             address,
@@ -596,6 +563,34 @@ async def _async_connect_and_run(
         ) from err
 
 
+def _prepare_frame(
+    img: PILImage.Image,
+    config: GlobalConfig | None,
+    *,
+    compress: bool,
+    dither_mode: DitherMode,
+    fit: FitMode,
+    tone: float,
+    rotate: Rotation,
+    use_measured_palettes: bool,
+    refine_dithering: bool,
+) -> tuple[tuple[bytes, bytes | None, PILImage.Image], bytes]:
+    """Dither and encode a frame, plus a JPEG preview of it as the panel shows it."""
+    prepared = prepare_image(
+        img,
+        config=config,
+        dither_mode=dither_mode,
+        compress=compress,
+        tone=tone,
+        fit=fit,
+        rotate=rotate,
+        use_measured_palettes=use_measured_palettes,
+        dbs=refine_dithering,
+    )
+    preview = preview_image(prepared[2], config=config, rotate=rotate)
+    return prepared, _pil_to_jpeg(preview)
+
+
 async def _async_send_image(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
@@ -605,16 +600,18 @@ async def _async_send_image(
     dither_mode: DitherMode,
     refresh_mode: RefreshMode,
     fit: FitMode = FitMode.CONTAIN,
-    tone: float | str = "auto",
+    tone: float = 0.0,
     rotate: Rotation = Rotation.ROTATE_0,
-    use_measured_palettes: bool = False,
+    use_measured_palettes: bool = True,
     refine_dithering: bool = False,
+    dry_run: bool = False,
 ) -> DeliveryReceipt:
     """Upload a PIL image, delivering live or queuing it for the next wake.
 
     Returns a receipt describing whether the frame was delivered immediately or
     queued (for a sleeping device). Non-sleepy devices always deliver live and
-    keep the original strict-failure behavior.
+    keep the original strict-failure behavior. A dry run only updates the
+    preview with the dithered frame.
     """
     # Split the upload into its heavy CPU half and its BLE-I/O half. The CPU
     # work (rotate + fit + dither + encode + zlib on a full frame) is offloaded
@@ -632,20 +629,29 @@ async def _async_send_image(
         if display_cfg
         else True
     )
-    prepared = await hass.async_add_executor_job(
+    prepared, jpeg = await hass.async_add_executor_job(
         functools.partial(
-            prepare_image,
+            _prepare_frame,
             img,
-            config=config,
-            dither_mode=dither_mode,
+            config,
             compress=supports_compression,
-            tone=tone,
+            dither_mode=dither_mode,
             fit=fit,
+            tone=tone,
             rotate=rotate,
             use_measured_palettes=use_measured_palettes,
-            dbs=refine_dithering,
+            refine_dithering=refine_dithering,
         )
     )
+    if dry_run:
+        async_dispatcher_send(hass, f"{SIGNAL_IMAGE_UPDATED}_{entry.unique_id}", jpeg)
+        return DeliveryReceipt(status="dry_run", expires_at=None)
+    if async_display_needs_migration(hass, entry):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="needs_migration",
+            translation_placeholders={"name": entry.title},
+        )
 
     # Partial refreshes diff against the entry's tracked frame; full/fast
     # refreshes re-baseline the panel, so start a fresh state that this upload
@@ -658,9 +664,8 @@ async def _async_send_image(
         runtime.partial_state = PartialState()
     state = runtime.partial_state
 
-    # The preview JPEG is built up-front so a queued frame can be shown on the
-    # image entity immediately (D6), not only after a successful delivery.
-    jpeg = await hass.async_add_executor_job(_pil_to_jpeg, img)
+    # The preview JPEG (built with the frame above) lets a queued frame show on
+    # the image entity immediately (D6), not only after a successful delivery.
 
     profile = runtime.sleep_profile
     manager = runtime.delivery
@@ -672,7 +677,6 @@ async def _async_send_image(
             prepared=prepared,
             refresh_mode=refresh_mode,
             partial_state=state,
-            use_measured_palettes=use_measured_palettes,
             preview_jpeg=jpeg,
             device_id=device_id,
         )
@@ -687,12 +691,12 @@ async def _async_send_image(
     # "probe") in case the tag is actually awake: its wake adverts may have
     # been missed by the scanner, and Silabs tags advertise continuously even
     # when their power config looks sleepy. A dark ESP32 costs at most
-    # ~PROBE_CONNECT_TIMEOUT_S before falling back to the queue. HA drops the
+    # ~PROBE_CONNECT_DEADLINE_S before falling back to the queue. HA drops the
     # connectable BLEDevice ~3-5 min after the last advert, so a long-dark or
     # never-seen tag short-circuits to the queue at near-zero cost (no
     # BLEDevice -> _DeviceUnavailable without any radio traffic).
     probing = False
-    connect_kwargs: dict[str, Any] = {}
+    connect_deadline: float | None = None
     if sleepy:
         last_seen = (
             runtime.coordinator.data.last_seen if runtime.coordinator.data else None
@@ -701,19 +705,15 @@ async def _async_send_image(
             if not profile.probe_before_queue:
                 return _queue()
             probing = True
-            connect_kwargs = {
-                "connect_timeout": PROBE_CONNECT_TIMEOUT_S,
-                "max_attempts": PROBE_MAX_ATTEMPTS,
-            }
+            connect_deadline = PROBE_CONNECT_DEADLINE_S
 
     try:
         await _async_connect_and_run(
             hass,
             entry,
             _upload,
-            use_measured_palettes=use_measured_palettes,
             reraise_ble=sleepy,
-            **connect_kwargs,
+            connect_deadline=connect_deadline,
         )
     except _DeviceUnavailable:
         # The device was dark, dropped, or refused the link; defer.
@@ -756,8 +756,9 @@ async def _async_upload_image(call: ServiceCall) -> ServiceResponse:
     refresh_mode: RefreshMode = call.data[ATTR_REFRESH_MODE]
     fit_mode: FitMode = call.data[ATTR_FIT_MODE]
     tone_compression_pct: float | None = call.data.get(ATTR_TONE_COMPRESSION)
-    tone_compression: float | str = (
-        tone_compression_pct / 100.0 if tone_compression_pct is not None else "auto"
+    # Empty means off: epaper-dithering 7 has no automatic tone mapping.
+    tone_compression = (
+        tone_compression_pct / 100.0 if tone_compression_pct is not None else 0.0
     )
     use_measured_palettes: bool = call.data[ATTR_USE_MEASURED_PALETTES]
 
@@ -1015,15 +1016,13 @@ async def _drawcustom_for_device(
 
     if call.data["dry-run"]:
         _LOGGER.info("Drawcustom dry run for device %s", device_id)
-        jpeg = await hass.async_add_executor_job(_pil_to_jpeg, img)
-        async_dispatcher_send(hass, f"{SIGNAL_IMAGE_UPDATED}_{entry.unique_id}", jpeg)
-        return DeliveryReceipt(status="dry_run", expires_at=None)
 
     dither_mode: DitherMode = call.data["dither"]
     refresh_mode: RefreshMode = call.data["refresh_type"]
     tone_compression_pct: float | None = call.data.get(ATTR_TONE_COMPRESSION)
-    tone_compression: float | str = (
-        tone_compression_pct / 100.0 if tone_compression_pct is not None else "auto"
+    # Empty means off: epaper-dithering 7 has no automatic tone mapping.
+    tone_compression = (
+        tone_compression_pct / 100.0 if tone_compression_pct is not None else 0.0
     )
     use_measured_palettes: bool = call.data[ATTR_USE_MEASURED_PALETTES]
 
@@ -1038,6 +1037,7 @@ async def _drawcustom_for_device(
         rotate=Rotation(rotate),
         use_measured_palettes=use_measured_palettes,
         refine_dithering=call.data[ATTR_REFINE_DITHERING],
+        dry_run=call.data["dry-run"],
     )
 
 

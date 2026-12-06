@@ -67,15 +67,7 @@
     },
     "event": {
       "button": {
-        "name": "Botão {number}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "button_down": "Botão pressionado",
-              "button_up": "Botão libertado"
-            }
-          }
-        }
+        "name": "Botão {number}"
       },
       "touch": {
         "name": "Toque {number}",
@@ -119,6 +111,9 @@
     "authentication_error": {
       "message": "Falha na autenticação. Atualizar a chave de encriptação."
     },
+    "device_not_configured": {
+      "message": "O dispositivo OpenDisplay não tem configuração armazenada. Configurá-lo no website ou CLI do OpenDisplay, depois recarregar a integração."
+    },
     "device_not_found": {
       "message": "Não foi possível encontrar o dispositivo Bluetooth com o endereço `{address}`."
     },
@@ -127,6 +122,15 @@
     },
     "device_sleeping_ota": {
       "message": "O dispositivo está em modo de repouso e não pode ser atualizado agora. Acordar (pressionar o botão ou aguardar a próxima verificação agendada) e iniciar a atualização novamente."
+    },
+    "firmware_other_major": {
+      "message": "O firmware {version} é uma nova versão principal. Atualizar para esta versão requer passos que o Home Assistant não pode executar, pelo que deve instalar fora do Home Assistant."
+    },
+    "firmware_release_unusable": {
+      "message": "O firmware {version} não pode ser instalado neste display: {reason}."
+    },
+    "firmware_update_failed": {
+      "message": "A atualização do firmware não foi concluída: {detail}"
     },
     "github_rate_limited": {
       "message": "O limite de taxa da API do GitHub foi atingido ({limit} pedidos por hora), pelo que a versão do firmware não pôde ser obtida. O limite reinicia às {reset}. Adicionar um token do GitHub nas opções de qualquer dispositivo OpenDisplay aumenta o limite."
@@ -145,6 +149,9 @@
     },
     "multiple_errors": {
       "message": "Ocorreram erros em um ou mais dispositivos:\n{errors}"
+    },
+    "needs_migration": {
+      "message": "{name} não tem dados de drive para o seu painel e não desenharia nada. Abrir a sua reparação em Definições > Reparações para adicionar."
     },
     "nfc_content_empty": {
       "message": "O conteúdo NFC não pode estar vazio."
@@ -183,22 +190,54 @@
       "message": "URL `{url}` não é permitida. Adicionar a `allowlist_external_urls` no configuration.yaml."
     }
   },
+  "issues": {
+    "key_rotated": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "{name} foi atualizado do firmware 2.x e ainda usava a sua chave antiga. O Home Assistant substituiu-a por uma nova chave gerada pelo ecrã, porque as chaves 2.x são frequentemente fracas ou foram partilhadas em links.\n\nOutras apps que usam este ecrã, como o website OpenDisplay ou o CLI, precisam da nova chave:\n\n`{key}`\n\nSelecionar **Enviar** depois de copiar. O Home Assistant já usa a nova chave.",
+            "title": "Nova chave para {name}"
+          }
+        }
+      },
+      "title": "A chave de {name} foi substituída"
+    },
+    "needs_migration": {
+      "fix_flow": {
+        "abort": {
+          "cannot_connect": "Não foi possível contactar {name}. Acordá-lo, depois abrir esta reparação novamente.",
+          "migration_blocked": "O Home Assistant não consegue adicionar os dados de drive: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Não foi possível contactar o ecrã. Acordá-lo e tentar novamente.",
+          "write_failed": "A configuração não pôde ser escrita, ou não foi lida como escrita. O backup está em `opendisplay/backups` na sua pasta de configuração."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} usa firmware 3.0, mas a sua configuração não tem dados de drive para o seu painel, por isso não desenha nada. Isto acontece após uma atualização do firmware 2.x, que mantém a configuração antiga. Uploads para {name} são recusados até ser corrigido.\n\nO Home Assistant escreve os dados de drive para {panel} na configuração de {name} e mantém todo o resto. Primeiro guarda um backup da configuração atual, sem a sua chave, palavra-passe WiFi e chaves FindMy, em `opendisplay/backups` na sua pasta de configuração.\n\nManter {name} acordado e ao alcance. Alguns painéis redesenham durante cerca de 30 segundos após a escrita.",
+            "title": "Adicionar dados de drive a {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} usa firmware 3.0, mas a sua configuração não tem dados de drive para o seu painel, por isso não desenha nada. Isto acontece após uma atualização do firmware 2.x, que mantém a configuração antiga. Uploads para {name} são recusados até ser corrigido.\n\nO Home Assistant escreve os dados de drive para {panel} na configuração de {name} e mantém todo o resto. Primeiro guarda um backup da configuração atual, sem a sua chave, palavra-passe WiFi e chaves FindMy, em `opendisplay/backups` na sua pasta de configuração.\n\nManter {name} acordado e ao alcance. Alguns painéis redesenham durante cerca de 30 segundos após a escrita.\n\n**Não testado:** estes dados de drive repetem o que o firmware 2.x enviava para {panel}, mas ninguém confirmou ainda que desenha corretamente com firmware 3.0. Verificar o ecrã após o próximo upload e manter o backup.",
+            "title": "Adicionar dados de drive não testados a {name}"
+          }
+        }
+      },
+      "title": "{name} não consegue desenhar o seu painel"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "data": {
-          "blocks_per_ack": "Blocos enviados por confirmação",
           "github_token": "Token do GitHub (opcional)",
-          "max_queue_size": "Máximo de frames de upload em voo",
           "missed_cycles": "Ciclos de ativação perdidos antes de indisponível",
           "probe_before_queue": "Tentar ligar antes de enfileirar",
           "queue_timeout_hours": "Tempo limite de conteúdo enfileirado (horas)",
           "sleep_mode": "Gestão de sono profundo"
         },
         "data_description": {
-          "blocks_per_ack": "Número de frames de imagem que o dispositivo recebe antes de enviar uma confirmação durante um upload rápido (janela deslizante). Valores mais altos reduzem viagens de ida e volta; o valor efetivo é limitado pelo dispositivo e pelo máximo de frames em voo.",
           "github_token": "Usado apenas para as verificações de atualização do firmware contra a API do GitHub, e aplica-se a todos os dispositivos OpenDisplay. Sem um token, todos os dispositivos e outras ferramentas na mesma rede partilham o limite do GitHub de 60 pedidos por hora. Um token específico sem permissões adicionais (repositórios públicos, só leitura) aumenta-o para 5.000. Deixar vazio para permanecer anónimo.",
-          "max_queue_size": "Número máximo de frames de imagem mantidos em voo simultaneamente durante um upload rápido (janela deslizante). Valores mais altos aumentam a taxa em ligações lentas (proxy). Definir para 1 para desativar a transferência rápida e usar o upload clássico de um frame de cada vez.",
           "missed_cycles": "Número de ativações esperadas que o dispositivo pode perder antes de as suas entidades serem marcadas como indisponíveis.",
           "probe_before_queue": "Antes de enfileirar uma imagem para um dispositivo em repouso, fazer uma tentativa rápida de ligação caso esteja acordado (anúncios perdidos, rádios sempre ligados). Acrescenta no máximo alguns segundos quando o dispositivo está realmente em repouso.",
           "queue_timeout_hours": "Tempo que o conteúdo enfileirado para um dispositivo em repouso espera por uma ativação antes de expirar.",
@@ -453,7 +492,7 @@
           "name": "Rotação"
         },
         "tone_compression": {
-          "description": "Força da compressão da gama dinâmica. Deixar vazio para automático.",
+          "description": "Força da compressão da gama dinâmica. Deixar vazio para não comprimir.",
           "name": "Compressão de tons"
         }
       },

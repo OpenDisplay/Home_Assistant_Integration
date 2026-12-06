@@ -11,25 +11,38 @@ import aiohttp
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
     BLEConnectionError,
     NfcNotSupportedError,
     NfcWriteError,
+    Sec2KeyRequiredError,
 )
 from PIL import Image as PILImage
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 import voluptuous as vol
 
 from custom_components.opendisplay import services
-from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY, DOMAIN
+from custom_components.opendisplay.const import (
+    CONF_ENCRYPTION_KEY,
+    DOMAIN,
+    SIGNAL_IMAGE_UPDATED,
+)
+from custom_components.opendisplay.repairs import needs_migration_issue_id
 from custom_components.opendisplay.services import HA_TAG_URL_PREFIX, NFC_MAX_PAYLOAD
 
-from . import ENCRYPTION_KEY, make_nfc_device_config, make_notifier_device_config
+from . import (
+    ENCRYPTION_KEY,
+    TEST_ADDRESS,
+    make_nfc_device_config,
+    make_notifier_device_config,
+    make_sleepy_device_config,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -92,6 +105,42 @@ async def test_upload_image_local_file(
     )
 
     mock_upload_device.upload_prepared_image.assert_called_once()
+
+
+async def test_upload_image_refused_while_the_display_needs_migration(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+) -> None:
+    """A display without drive data would draw nothing, so nothing is sent or queued."""
+    device_id = _device_id(hass, mock_config_entry)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        needs_migration_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="needs_migration",
+    )
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "upload_image",
+            {
+                "device_id": device_id,
+                "image": {
+                    "media_content_id": "media-source://local/test.png",
+                    "media_content_type": "image/png",
+                },
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    assert exc_info.value.translation_key == "needs_migration"
+    mock_upload_device.upload_prepared_image.assert_not_called()
 
 
 async def test_upload_image_remote_url(
@@ -361,10 +410,10 @@ async def test_upload_image_cancels_previous_task(
 async def test_upload_image_with_encryption_key(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_opendisplay_device_class: MagicMock,
+    mock_opendisplay_connect: MagicMock,
     mock_resolve_media: MagicMock,
 ) -> None:
-    """Test that upload_image passes the encryption key to OpenDisplayDevice."""
+    """Test that upload_image passes the encryption key to connect()."""
     hass.config_entries.async_update_entry(
         mock_config_entry,
         data={**mock_config_entry.data, CONF_ENCRYPTION_KEY: ENCRYPTION_KEY},
@@ -385,9 +434,9 @@ async def test_upload_image_with_encryption_key(
         blocking=True,
     )
 
-    assert mock_opendisplay_device_class.call_args.kwargs[
-        "encryption_key"
-    ] == bytes.fromhex(ENCRYPTION_KEY)
+    assert mock_opendisplay_connect.call_args.kwargs["encryption_key"] == bytes.fromhex(
+        ENCRYPTION_KEY
+    )
 
 
 @pytest.mark.parametrize(
@@ -395,6 +444,7 @@ async def test_upload_image_with_encryption_key(
     [
         AuthenticationFailedError("wrong key"),
         AuthenticationRequiredError("auth required"),
+        Sec2KeyRequiredError(1),
     ],
 )
 async def test_upload_image_auth_error(
@@ -1020,6 +1070,74 @@ async def test_drawcustom_refine_dithering(
     mock_upload_device.upload_prepared_image.assert_awaited_once()
 
 
+@pytest.mark.parametrize(
+    ("service_data", "expected_tone"),
+    [({}, 0.0), ({"tone_compression": 50}, 0.5)],
+    ids=["empty_is_off", "percent"],
+)
+async def test_upload_image_tone(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    service_data: dict[str, float],
+    expected_tone: float,
+) -> None:
+    """An empty tone_compression means off; a percentage becomes a 0-1 strength."""
+    with patch(
+        "custom_components.opendisplay.services.prepare_image",
+        wraps=services.prepare_image,
+    ) as prepare:
+        await hass.services.async_call(
+            DOMAIN,
+            "upload_image",
+            {
+                "device_id": _device_id(hass, mock_config_entry),
+                "image": {
+                    "media_content_id": "media-source://local/test.png",
+                    "media_content_type": "image/png",
+                },
+                **service_data,
+            },
+            blocking=True,
+        )
+
+    assert prepare.call_args.kwargs["tone"] == expected_tone
+
+
+@pytest.mark.parametrize(
+    ("service_data", "expected_tone"),
+    [({}, 0.0), ({"tone_compression": 25}, 0.25)],
+    ids=["empty_is_off", "percent"],
+)
+async def test_drawcustom_tone(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    service_data: dict[str, float],
+    expected_tone: float,
+) -> None:
+    """The drawcustom action treats an empty tone_compression as off too."""
+    with patch(
+        "custom_components.opendisplay.services.prepare_image",
+        wraps=services.prepare_image,
+    ) as prepare:
+        await hass.services.async_call(
+            DOMAIN,
+            "drawcustom",
+            {
+                "device_id": [_device_id(hass, mock_config_entry)],
+                "payload": [{"type": "text", "value": "hi"}],
+                **service_data,
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    assert prepare.call_args.kwargs["tone"] == expected_tone
+
+
 async def test_drawcustom_dry_run_previews_without_uploading(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -1040,6 +1158,110 @@ async def test_drawcustom_dry_run_previews_without_uploading(
     )
 
     assert response["status"] == "dry_run"
+    mock_upload_device.upload_prepared_image.assert_not_awaited()
+
+
+async def test_drawcustom_dry_run_still_previews_while_the_display_needs_migration(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+) -> None:
+    """A dry run sends nothing, so a display without drive data can still be previewed."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        needs_migration_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="needs_migration",
+    )
+
+    response = await hass.services.async_call(
+        DOMAIN,
+        "drawcustom",
+        {
+            "device_id": [_device_id(hass, mock_config_entry)],
+            "payload": [{"type": "text", "value": "hi"}],
+            "dry-run": True,
+        },
+        blocking=True,
+        return_response=True,
+    )
+
+    assert response["status"] == "dry_run"
+
+
+def _capture_previews(hass: HomeAssistant) -> list[bytes]:
+    """Collect the JPEGs sent to the display-content image entity."""
+    previews: list[bytes] = []
+    async_dispatcher_connect(
+        hass, f"{SIGNAL_IMAGE_UPDATED}_{TEST_ADDRESS}", previews.append
+    )
+    return previews
+
+
+def _is_dithered(jpeg: bytes) -> bool:
+    """Mid-grey only survives undithered; dithered to BWR it is black and white dots."""
+    lum = PILImage.open(io.BytesIO(jpeg)).convert("L")
+    width, height = lum.size
+    centre = lum.crop((width // 4, height // 4, 3 * width // 4, 3 * height // 4))
+    low, high = centre.getextrema()
+    return low < 64 and high > 192
+
+
+async def test_upload_image_preview_is_the_dithered_frame(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+) -> None:
+    """The image entity shows what the panel shows, not the source photo."""
+    PILImage.new("RGB", (296, 128), (128, 128, 128)).save(mock_resolve_media.path)
+    previews = _capture_previews(hass)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "upload_image",
+        {
+            "device_id": _device_id(hass, mock_config_entry),
+            "image": {
+                "media_content_id": "media-source://local/test.png",
+                "media_content_type": "image/png",
+            },
+        },
+        blocking=True,
+    )
+
+    assert len(previews) == 1
+    assert _is_dithered(previews[0])
+
+
+async def test_drawcustom_dry_run_previews_the_dithered_frame(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """A dry run previews the frame as it would be dithered for the panel."""
+    previews = _capture_previews(hass)
+    with patch(
+        "custom_components.opendisplay.services.generate_image",
+        AsyncMock(return_value=PILImage.new("RGB", (296, 128), (128, 128, 128))),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "drawcustom",
+            {
+                "device_id": [_device_id(hass, mock_config_entry)],
+                "payload": [{"type": "text", "value": "hi"}],
+                "dry-run": True,
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    assert len(previews) == 1
+    assert _is_dithered(previews[0])
     mock_upload_device.upload_prepared_image.assert_not_awaited()
 
 
@@ -1112,3 +1334,32 @@ async def test_drawcustom_transposes_the_canvas_for_a_rotated_panel(
 
     assert mock_render.await_args.kwargs["width"] == 128
     assert mock_render.await_args.kwargs["height"] == 296
+
+
+@pytest.mark.parametrize("device_config", [make_sleepy_device_config()])
+async def test_upload_to_a_probably_asleep_tag_probes_with_a_connect_deadline(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_resolve_media: MagicMock,
+) -> None:
+    """A tag not seen within its wake window gets one bounded connect, not 40 s."""
+    with patch.object(
+        services, "_async_connect_and_run", new_callable=AsyncMock
+    ) as connect_and_run:
+        await hass.services.async_call(
+            DOMAIN,
+            "upload_image",
+            {
+                "device_id": _device_id(hass, mock_config_entry),
+                "image": {
+                    "media_content_id": "media-source://local/test.png",
+                    "media_content_type": "image/png",
+                },
+            },
+            blocking=True,
+        )
+
+    assert (
+        connect_and_run.await_args.kwargs["connect_deadline"]
+        == services.PROBE_CONNECT_DEADLINE_S
+    )
