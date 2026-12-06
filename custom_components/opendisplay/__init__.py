@@ -37,7 +37,8 @@ from opendisplay import (
     Sec2KeyRequiredError,
     connect,
 )
-from opendisplay.models.config_json import config_from_json, config_to_json
+from opendisplay.models.config_json import config_from_json
+from opendisplay.protocol import parse_config_response, serialize_config
 
 from .ble_lock import async_get_ble_lock, ble_connection
 from .const import CONF_CACHED_STATE, CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLINE_S
@@ -139,7 +140,9 @@ def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
     if not raw:
         return None
     try:
-        device_config = config_from_json(raw["config"])
+        device_config = parse_config_response(
+            bytes.fromhex(raw["config_tlv"]), require_display=False
+        )
         return _CachedState(
             firmware=raw["firmware"],
             is_flex=raw["is_flex"],
@@ -149,7 +152,7 @@ def _load_cache(entry: OpenDisplayConfigEntry) -> _CachedState | None:
             # Absent in caches written before 8.8.0: OpenDisplay firmware then.
             firmware_update_offered=raw.get("firmware_update_offered", True),
         )
-    except KeyError, ValueError, TypeError:
+    except KeyError, ValueError, TypeError, OpenDisplayError:
         return None
 
 
@@ -170,7 +173,9 @@ def _write_cache(
     the config-entry store on every reload.
     """
     payload: dict[str, Any] = {
-        "config": config_to_json(device_config),
+        # The config as the device sends it, read back by the same parser as a
+        # live read. Not the config JSON, an exchange format whose names change.
+        "config_tlv": serialize_config(device_config).hex(),
         "firmware": dict(firmware),
         "is_flex": is_flex,
         "landing_url": landing_url,
@@ -472,6 +477,32 @@ async def _async_reload_after_reboot(
         async with runtime.ble_lock:
             pass
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: OpenDisplayConfigEntry
+) -> bool:
+    """Migrate an entry to the current version.
+
+    1.2: the setup cache holds the config bytes instead of config JSON (#199).
+    """
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        data = dict(entry.data)
+        cached = data.get(CONF_CACHED_STATE)
+        if cached and "config" in cached:
+            cached = dict(cached)
+            try:
+                # py-opendisplay reads the JSON of any version, field names included.
+                config = config_from_json(cached.pop("config"))
+                cached["config_tlv"] = serialize_config(config).hex()
+            except AttributeError, KeyError, TypeError, ValueError, OpenDisplayError:
+                del data[CONF_CACHED_STATE]  # the next live setup writes a new one
+            else:
+                data[CONF_CACHED_STATE] = cached
+        hass.config_entries.async_update_entry(entry, data=data, minor_version=2)
+    return True
 
 
 async def async_unload_entry(
