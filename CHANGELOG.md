@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.0.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.0...4.0.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** bump odl-renderer to 0.5.17 ([22d85bf](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/22d85bf05fafc202baed37c1b4c4d88cfd62d17f))
+* **deps:** bump py-opendisplay to 8.9.1 ([46ae377](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/46ae3779e530399b6181c20b78730a36e3a3db7d))
+* **deps:** bump py-opendisplay to 8.9.2 ([0ccd0fa](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/0ccd0fafabc8ab5cebd1319cce401de3c3d47d97))
+* **deps:** declare epaper-dithering and cap py-opendisplay below 9 ([6f4075c](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/6f4075cf103019819e52cbcfce35d3dec916185b))
+* keep button entities when set up from a cache written before 4.0.0 ([de71cfa](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/de71cfab11f68fc01e93194839523079a9553f4f))
+
 ## [4.0.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/3.2.0...4.0.0) (2026-12-04)
 
 
