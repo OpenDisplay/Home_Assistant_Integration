@@ -4,7 +4,7 @@
 
 **Goal:** A 2.x display whose chip the latest Firmware_Unified release can move over Bluetooth (today: EFR32BG22) is offered that release in its update entity, with a warning; installing it moves the display with the library's `update()` and reloads, so the existing drive-data repair appears.
 
-**Architecture:** Revision 1 kept the move logic in `update.py`; py-opendisplay 8.10.0 (PR #305) now provides it: `plan_move`, `ReleaseManifest.move_from_2x`, `ReleaseDownloader(fetch=, store=False)`, and `update()` on a 2.x BG22. `update.py` keeps only HA policy: who is offered (2.x, no key, a move exists, the plan is not blocked), the warning, the repo it follows, the install around `update()`, and the reload. `repairs.py` is unchanged.
+**Architecture:** Revision 1 kept the move logic in `update.py`; py-opendisplay 8.10.0 (PR #305) now provides it: `plan_move`, `ReleaseManifest.move_from_2x`, `ReleaseDownloader(fetch=, store=False)`, and `update()` on a 2.x BG22. `update.py` keeps only HA policy: who is offered (2.x, a move exists, the plan is not blocked), the warning, the repo it follows, the install around `update()`, and the reload. `repairs.py` is unchanged.
 
 **Tech Stack:** HA custom integration (Python 3.14, pytest-homeassistant), py-opendisplay 8.10.0.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Offered only to a display on firmware major 2, with no stored key (`CONF_ENCRYPTION_KEY`), whose chip `manifest.move_from_2x(ic_type)` returns a board for, and whose `plan_move(config, db, firmware=<release>)` is needed and not blocked; the release's major must be 3.
+- Offered only to a display on firmware major 2 (with or without a key; user, 2026-12-07), whose chip `manifest.move_from_2x(ic_type)` returns a board for, and whose `plan_move(config, db, firmware=<release>)` is needed and not blocked; the release's major must be 3.
 - Otherwise the entity follows its 2.x repo exactly as today.
 - The release summary is `_move_summary(panel_name)`, ≤ 255 characters (copy unchanged from revision 1).
 - `repairs.py` unchanged; after a successful move the entry reloads.
@@ -34,7 +34,7 @@
 **Files:** Modify `custom_components/opendisplay/manifest.json`, `pyproject.toml`, `uv.lock`, `custom_components/opendisplay/update.py` (the helpers from revision 1's Task 1), `tests/test_update_move.py`.
 
 **Interfaces — produces (module-level in `update.py`):**
-- `_move_candidate(firmware: FirmwareVersion, encrypted: bool) -> bool` — `firmware["major"] == 2 and not encrypted` (the chip check moves to the manifest).
+- `_move_candidate(firmware: FirmwareVersion) -> bool` — `firmware["major"] == 2` (the chip check moves to the manifest; displays with a key are included).
 - `_move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | None` — blocking: `plan_move(config, PanelDatabase.load(), firmware=firmware)`; the entry's name when needed, not blocked, entry set.
 - `_move_summary(panel_name: str) -> str` — unchanged.
 - Remove `_move_plan` and `_MOVED_FIRMWARE` (now `plan_move`).
@@ -47,9 +47,9 @@
 
 **Interfaces — produces:** `self._move_panel: str | None` and `self._move_file: str | None` (set per release tag), `async def _async_release(self, tag: str) -> ReleaseDownloader` (one per tag, `fetch=` the HA aiohttp session's GET returning bytes, `store=False`, kept on the entity).
 
-Behaviour: for a candidate (`_move_candidate(runtime.firmware, encrypted)`), `async_update` asks Firmware_Unified's latest release; if its major is 3, it loads that tag's manifest (once per tag), takes `board = manifest.move_from_2x(ic_type)`, and plans `_move_panel_name(config, firmware=<tag parsed>)` in the executor (once per tag). Offer = board and panel name: `_firmware_repo = UNIFIED`, latest = tag, summary + notes as in revision 1. No offer → follow the 2.x repo as today.
+Behaviour: for a candidate (`_move_candidate(runtime.firmware)`), `async_update` asks Firmware_Unified's latest release; if its major is 3, it loads that tag's manifest (once per tag), takes `board = manifest.move_from_2x(ic_type)`, and plans `_move_panel_name(config, firmware=<tag parsed>)` in the executor (once per tag). Offer = board and panel name: `_firmware_repo = UNIFIED`, latest = tag, summary + notes as in revision 1. No offer → follow the 2.x repo as today.
 
-- [ ] Steps: tests from the stash adapted (offer; notes start with the warning; no preset → Silabs; encrypted → no Unified request; manifest without a move for the chip → no offer; manifest and plan loaded once across two polls); watch them fail; implement; `scripts/test tests/test_update.py tests/test_update_v3.py tests/test_update_move.py`; commit `feat: offer firmware 3 to 2.x displays the release can move`.
+- [ ] Steps: tests from the stash adapted (offer; notes start with the warning; no preset → Silabs; a display with a key is offered too; manifest without a move for the chip → no offer; manifest and plan loaded once across two polls); watch them fail; implement; `scripts/test tests/test_update.py tests/test_update_v3.py tests/test_update_move.py`; commit `feat: offer firmware 3 to 2.x displays the release can move`.
 
 ### Task 3: Install with the library's `update()`
 
@@ -59,10 +59,10 @@ Behaviour for a move tag: keep the sleep check; `image = await (await self._asyn
 
 - [ ] Steps: tests (the move installs through `update()` with the `.gbl` from the manifest and reloads; SHA mismatch refused, nothing flashed; WAITING_IN_BOOTLOADER → error with detail, no reload; latest 4.0.0 refused); watch them fail; implement; README paragraph (as revision 1); `scripts/test && scripts/test --min-ha && scripts/lint`; commit `feat: install the firmware 3 move with py-opendisplay's update()`.
 
-### Task 4 (optional — only if the user includes it): existing install paths on library calls
+### Task 4: existing install paths on library calls (included by the user)
 
 `_async_install_unified` takes its image from `ReleaseDownloader.fetch` (drop HA's manifest/SHA code); the 2.x BG22 patch install uses `connect()` + `update()`, and its "already in the AppLoader" recovery `flash_apploader()`. Existing tests keep passing; behaviour unchanged.
 
 ### Task 5: Hardware, through the dev HA's ESPHome proxy (with the user)
 
-OD1F9BE2 back on 2.3.0 with a 2.x config (proxy downgrade as on 2026-12-07); add it to the dev HA; offer with warning → install → reload → repair → fix → four-colour image correct. The repair's config read-back through the proxy may hit the ~16-chunk notification loss; record what happens.
+OD1F9BE2 back on 2.3.0 with a 2.x config (proxy downgrade as on 2026-12-07); add it to the dev HA; offer with warning → install → reload → repair → fix → four-colour image correct. Then once more with a 2.x key on the display (set on OD1F9BE2 after its downgrade, or OD1F9C04): the move must reconnect with the same key and the repair must work; if it fails, restore the no-key rule before the PR. The repair's config read-back through the proxy may hit the ~16-chunk notification loss; record what happens.
