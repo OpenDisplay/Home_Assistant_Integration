@@ -500,8 +500,9 @@ class OpenDisplayFirmwareUpdateEntity(
         if not tag:
             raise HomeAssistantError("No firmware version available to install")
         # HA's install action only refuses a latest version equal to the installed one.
-        if self._attr_installed_version is None or not _same_major(
-            tag, self._attr_installed_version
+        moving = self._is_move(tag)
+        if self._attr_installed_version is None or not (
+            moving or _same_major(tag, self._attr_installed_version)
         ):
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -525,6 +526,9 @@ class OpenDisplayFirmwareUpdateEntity(
                     translation_key="device_sleeping_ota",
                 )
 
+        if moving:
+            await self._async_install_move(tag)
+            return
         if self._unified_board is not None:
             await self._async_install_unified(tag, self._unified_board)
             return
@@ -686,7 +690,21 @@ class OpenDisplayFirmwareUpdateEntity(
             raise _ReleaseUnusableError(
                 tag, f"{artefact.file} does not match the manifest's SHA-256"
             )
+        await self._async_update_with(tag, image)
 
+    async def _async_install_move(self, tag: str) -> None:
+        """Move a 2.x display to firmware 3 with the release file its manifest names."""
+        assert self._move_file is not None  # set whenever the move is offered
+        try:
+            image = await self._release_for(tag).fetch(self._move_file)
+        except DownloadError as err:
+            raise _ReleaseUnusableError(tag, str(err)) from err
+        except aiohttp.ClientError as err:
+            raise HomeAssistantError(f"Firmware download failed: {err}") from err
+        await self._async_update_with(tag, image)
+
+    async def _async_update_with(self, tag: str, image: bytes) -> None:
+        """Send ``image`` with the library's update(), then reload the entry."""
         runtime = self._entry.runtime_data
         runtime.install_rebooted = False
         self._installing = True

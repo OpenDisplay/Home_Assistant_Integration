@@ -6,22 +6,27 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.components.update import (
     ATTR_INSTALLED_VERSION,
     ATTR_LATEST_VERSION,
     ATTR_RELEASE_SUMMARY,
     ATTR_RELEASE_URL,
+    DOMAIN as UPDATE_DOMAIN,
+    SERVICE_INSTALL,
     UpdateEntityFeature,
 )
-from homeassistant.const import ATTR_SUPPORTED_FEATURES, Platform
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_component import async_update_entity
 from opendisplay import GlobalConfig
+from opendisplay.firmware import UpdateOutcome, UpdateResult
 from opendisplay.models.config_json import config_from_json
 from opendisplay.models.firmware import FirmwareVersion
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import WebSocketGenerator
@@ -160,12 +165,20 @@ def mock_panel_name(panel_name: str | None) -> Iterator[MagicMock]:
         yield mock
 
 
+@pytest.fixture
+def unified_tag() -> str:
+    """Return the latest Firmware_Unified tag."""
+    return TAG
+
+
 @pytest.fixture(autouse=True)
 def mock_github(
-    aioclient_mock: AiohttpClientMocker, manifest: dict[str, Any]
+    aioclient_mock: AiohttpClientMocker, manifest: dict[str, Any], unified_tag: str
 ) -> AiohttpClientMocker:
     """Serve the latest Firmware_Unified and Firmware_Silabs releases and the manifest."""
-    aioclient_mock.get(UNIFIED_LATEST, json={"tag_name": TAG, "body": "3.x notes"})
+    aioclient_mock.get(
+        UNIFIED_LATEST, json={"tag_name": unified_tag, "body": "3.x notes"}
+    )
     aioclient_mock.get(GITHUB_LATEST, json={"tag_name": "v2.3.0", "body": "2.x notes"})
     aioclient_mock.get(DOWNLOAD + "manifest.json", text=json.dumps(manifest))
     aioclient_mock.get(DOWNLOAD + GBL, content=IMAGE)
@@ -276,3 +289,99 @@ async def test_the_manifest_and_plan_are_loaded_once_per_release(
 
     assert _requests(aioclient_mock, DOWNLOAD + "manifest.json") == 1
     assert mock_panel_name.call_count == 1
+
+
+# --- installing the move ---------------------------------------------------
+
+
+@pytest.fixture
+def mock_update() -> Iterator[AsyncMock]:
+    """Patch the library's update(); it reports the move."""
+    result = UpdateResult(
+        UpdateOutcome.UPDATED,
+        "2.3.0",
+        TAG,
+        f"The display runs {TAG}. It needs drive data for its panel before it draws.",
+    )
+    with patch(
+        "custom_components.opendisplay.update.firmware_update",
+        AsyncMock(return_value=result),
+    ) as update:
+        yield update
+
+
+async def _install(hass: HomeAssistant) -> None:
+    await hass.services.async_call(
+        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: ENTITY}, blocking=True
+    )
+
+
+async def test_the_move_installs_through_update_and_reloads(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """The manifest's move file goes through update(); the reload brings up the repair."""
+    await setup_seen()
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _install(hass)
+
+    mock_update.assert_awaited_once()
+    assert mock_update.await_args.args[1] == IMAGE
+    reload.assert_called_once_with(mock_config_entry.entry_id)
+    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == TAG
+
+
+@pytest.mark.parametrize("manifest", [_manifest(image=b"what the release says")])
+async def test_a_move_file_that_fails_the_checksum_is_not_sent(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """The downloaded file does not match the manifest: refused, nothing flashed."""
+    await setup_seen()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_release_unusable"
+    mock_update.assert_not_awaited()
+
+
+async def test_a_move_that_did_not_take_reports_the_librarys_detail(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_update: AsyncMock,
+) -> None:
+    """A display left in its AppLoader is an error saying what to do; no reload."""
+    detail = "The display waits in its AppLoader (advertising as 'OTA'): send the .gbl again."
+    mock_update.return_value = UpdateResult(
+        UpdateOutcome.WAITING_IN_BOOTLOADER, "2.3.0", None, detail
+    )
+    await setup_seen()
+
+    with (
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+        pytest.raises(HomeAssistantError) as err,
+    ):
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_update_failed"
+    assert err.value.translation_placeholders["detail"] == detail
+    reload.assert_not_called()
+    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
+
+
+@pytest.mark.parametrize("unified_tag", ["4.0.0"])
+async def test_another_major_is_not_offered_as_a_move(
+    hass: HomeAssistant,
+    mock_panel_name: MagicMock,
+    setup_seen: Callable[[], Awaitable[None]],
+) -> None:
+    """Only a 3.x release moves a 2.x display; a 4.x one leaves it on its 2.x repo."""
+    await setup_seen()
+
+    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
+    mock_panel_name.assert_not_called()
