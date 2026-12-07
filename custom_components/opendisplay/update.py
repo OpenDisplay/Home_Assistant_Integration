@@ -473,8 +473,9 @@ class OpenDisplayFirmwareUpdateEntity(
                     self._firmware_repo = _UNIFIED_REPO
                     self._attr_latest_version = tag
                     self._attr_release_summary = summary
+                    # HA's Markdown draws a GitHub-style alert as a warning box.
                     self._attr_release_notes = "\n\n".join(
-                        filter(None, (summary, data.get("body") or None))
+                        filter(None, (f"> [!WARNING]\n> {summary}", data.get("body")))
                     )
                     return
             self._firmware_repo = self._two_x_repo

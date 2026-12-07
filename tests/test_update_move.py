@@ -218,25 +218,23 @@ async def test_a_2x_display_is_offered_the_release_that_moves_it(
     assert state.attributes[ATTR_SUPPORTED_FEATURES] & UpdateEntityFeature.INSTALL
 
 
-async def test_the_release_notes_start_with_the_warning(
+async def test_the_warning_is_shown_as_a_warning(
     hass: HomeAssistant,
     hass_ws_client: WebSocketGenerator,
     setup_seen: Callable[[], Awaitable[None]],
 ) -> None:
-    """The release notes repeat the warning before the release's own notes."""
+    """The notes open with a GitHub-style alert, which HA's Markdown draws as a warning box."""
     await setup_seen()
     client = await hass_ws_client(hass)
 
     await client.send_json(
         {"id": 1, "type": "update/release_notes", "entity_id": ENTITY}
     )
-    result: dict[str, Any] = await client.receive_json()
+    result: Any = (await client.receive_json())["result"]
 
     # From HA 2026.12 the notes come wrapped with messages; before, as a plain string.
-    notes = result["result"]
-    if isinstance(notes, dict):
-        notes = notes["release_notes"]
-    assert notes.startswith(_move_summary(PANEL))
+    notes = result["release_notes"] if isinstance(result, dict) else result
+    assert notes.startswith("> [!WARNING]")
     assert notes.endswith("3.x notes")
 
 
