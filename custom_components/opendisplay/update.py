@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 import logging
@@ -35,7 +35,6 @@ from opendisplay.exceptions import (
     AuthenticationRequiredError,
     BLEConnectionError,
     OpenDisplayError,
-    OTAError,
 )
 from opendisplay.firmware import (
     UpdateOutcome,
@@ -68,12 +67,6 @@ PARALLEL_UPDATES = 1
 # token); 6h interval = 4 req/day per firmware repo, as responses are shared.
 SCAN_INTERVAL = timedelta(hours=6)
 
-# Wall-clock ceiling on the BLE portion of an OTA (DFU trigger + AppLoader flash).
-# flash_apploader retries finding the device, so a device that keeps
-# half-connecting could otherwise hold the per-MAC BLE lock indefinitely. Sized
-# for a full flash over a slow link; a breach is a genuine failure, not a healthy
-# transfer. The firmware download runs outside this (its own aiohttp timeout).
-OTA_INSTALL_DEADLINE_S = 600.0
 
 _GITHUB_LATEST = "https://api.github.com/repos/{repo}/releases/latest"
 _GITHUB_RELEASE = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
@@ -173,9 +166,11 @@ _UNIFIED_REPO = "OpenDisplay/Firmware_Unified"
 # Firmware_Unified#107): several boards share a chip, so the board names the file.
 # 3.0.x reports none, and on ESP32 it reported 3.0.0 whatever it ran
 # (Firmware_Unified#103); such a display is moved to 3.1 outside Home Assistant once.
-# SMP over a proxy, the reboot and a panel redraw (the library allows 180 s for the
-# reboot alone), then a second SMP link to read the running slot.
-V3_INSTALL_DEADLINE_S = 900.0
+# Wall-clock ceiling on an install's Bluetooth part, so a display that keeps
+# half-connecting cannot hold the per-MAC BLE lock forever: a transfer over a proxy
+# (SMP or the AppLoader), the reboot and a panel redraw (the library allows 180 s
+# for the reboot alone), then a second link to confirm the image.
+INSTALL_DEADLINE_S = 900.0
 
 
 class _ReleaseUnusableError(HomeAssistantError):
@@ -537,113 +532,7 @@ class OpenDisplayFirmwareUpdateEntity(
                 f"No BLE OTA asset available for IC type {self._ic_type}"
             )
 
-        firmware_bytes = await self._download_asset(tag, asset_name)
-        await self._async_update_2x(tag, firmware_bytes)
-
-    async def _async_update_2x(self, tag: str, image: bytes) -> None:
-        """Update a 2.x display over its AppLoader with the library's ``update()``.
-
-        A display that cannot be reached in app mode may already wait in its AppLoader
-        (an interrupted OTA, or a brown-out before it committed): the image is then
-        sent to it directly, so Home Assistant can recover it instead of failing.
-        """
-        self._installing = True
-        self._attr_in_progress = True
-        self.async_write_ha_state()
-
-        def _on_progress(sent: int, total: int) -> None:
-            pct = sent * 100 // total if total else 0
-            if pct != self._attr_update_percentage:
-                self._attr_update_percentage = pct
-                self.async_write_ha_state()
-
-        async def _find(address: str) -> BLEDevice | None:
-            return async_ble_device_from_address(self.hass, address, connectable=True)
-
-        # Bound to the OTA deadline block so its .expired() distinguishes a
-        # deadline breach from an unrelated TimeoutError.
-        ota_deadline: asyncio.Timeout | None = None
-        result: UpdateResult | None = None
-        try:
-            ble_device = await _find(self._ble_address)
-            if ble_device is None:
-                raise HomeAssistantError(
-                    "Device not reachable over Bluetooth; bring it within range and retry"
-                )
-            # Hold the per-MAC BLE lock across the whole OTA so no other service
-            # call opens an overlapping connection mid-flash, within a wall-clock
-            # deadline so a half-connecting device cannot hold the lock forever.
-            async with (
-                asyncio.timeout(OTA_INSTALL_DEADLINE_S) as ota_deadline,
-                ble_connection(self._ble_address, "firmware update (OTA)"),
-            ):
-                connected = False
-                try:
-                    async with connect(
-                        address=self._ble_address,
-                        ble_device=ble_device,
-                        encryption_key=_get_encryption_key(self._entry),
-                        key_store=EntryKeyStore(self.hass, self._entry),
-                    ) as device:
-                        connected = True
-                        result = await firmware_update(
-                            device, image, on_progress=_on_progress, find_device=_find
-                        )
-                except BLEConnectionError as err:
-                    if connected:
-                        raise
-                    _LOGGER.debug(
-                        "%s: app-mode connect failed (%s); sending the image to the AppLoader",
-                        self._ble_address,
-                        err,
-                    )
-                    await flash_apploader(
-                        self._ble_address,
-                        image,
-                        find_device=_find,
-                        on_progress=_on_progress,
-                    )
-        except TimeoutError as err:
-            # Only relabel when our OTA deadline actually fired.
-            if ota_deadline is not None and ota_deadline.expired():
-                raise HomeAssistantError(
-                    f"Firmware update timed out after {OTA_INSTALL_DEADLINE_S:.0f}s"
-                ) from err
-            raise
-        except (
-            AuthenticationFailedError,
-            AuthenticationRequiredError,
-            Sec2KeyRequiredError,
-            ConfigEntryAuthFailed,
-        ) as err:
-            _LOGGER.warning(
-                "%s: device rejected the encryption key during OTA (%s); "
-                "reauthentication required",
-                self._ble_address,
-                err,
-            )
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="authentication_error",
-            ) from err
-        except (OTAError, BLEConnectionError) as err:
-            raise HomeAssistantError(f"Firmware update failed: {err}") from err
-        finally:
-            self._installing = False
-            self._attr_in_progress = False
-            self._attr_update_percentage = None
-            self.async_write_ha_state()
-
-        if result is not None and result.outcome is not UpdateOutcome.UPDATED:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="firmware_update_failed",
-                translation_placeholders={"detail": result.detail},
-            )
-        self._attr_installed_version = tag
-        _LOGGER.info("Firmware updated to %s", tag)
-        self.async_write_ha_state()
+        await self._async_update_with(tag, await self._download_asset(tag, asset_name))
 
     async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""
@@ -683,6 +572,44 @@ class OpenDisplayFirmwareUpdateEntity(
             raise HomeAssistantError(f"Firmware download failed: {err}") from err
         await self._async_update_with(tag, image)
 
+    async def _async_send(
+        self,
+        ble_device: BLEDevice,
+        image: bytes,
+        on_progress: Callable[[int, int], None],
+        find: Callable[[str], Awaitable[BLEDevice | None]],
+    ) -> UpdateResult | None:
+        """Send ``image`` with update(); None when a BG22 took it in its AppLoader.
+
+        A BG22 that cannot be reached in app mode may already wait in its AppLoader
+        (an interrupted update, or a brown-out before it committed): it gets the image
+        there, so Home Assistant recovers it instead of failing.
+        """
+        connected = False
+        try:
+            async with connect(
+                address=self._ble_address,
+                ble_device=ble_device,
+                encryption_key=_get_encryption_key(self._entry),
+                key_store=EntryKeyStore(self.hass, self._entry),
+            ) as device:
+                connected = True
+                return await firmware_update(
+                    device, image, on_progress=on_progress, find_device=find
+                )
+        except BLEConnectionError as err:
+            if connected or self._ic_type != ICType.EFR32BG22:
+                raise
+            _LOGGER.debug(
+                "%s: not reachable in app mode (%s); sending the image to the AppLoader",
+                self._ble_address,
+                err,
+            )
+        await flash_apploader(
+            self._ble_address, image, find_device=find, on_progress=on_progress
+        )
+        return None
+
     async def _async_update_with(self, tag: str, image: bytes) -> None:
         """Send ``image`` with the library's update(), then reload the entry."""
         runtime = self._entry.runtime_data
@@ -714,24 +641,16 @@ class OpenDisplayFirmwareUpdateEntity(
                     },
                 )
             async with (
-                asyncio.timeout(V3_INSTALL_DEADLINE_S) as deadline,
+                asyncio.timeout(INSTALL_DEADLINE_S) as deadline,
                 ble_connection(self._ble_address, "firmware update"),
-                connect(
-                    address=self._ble_address,
-                    ble_device=ble_device,
-                    encryption_key=_get_encryption_key(self._entry),
-                    key_store=EntryKeyStore(self.hass, self._entry),
-                ) as device,
             ):
-                result = await firmware_update(
-                    device, image, on_progress=_on_progress, find_device=_find
-                )
-            if result.outcome is not UpdateOutcome.UPDATED:
+                result = await self._async_send(ble_device, image, _on_progress, _find)
+            if result is not None and result.outcome is not UpdateOutcome.UPDATED:
                 detail = result.detail
         except TimeoutError:
             if deadline is None or not deadline.expired():
                 raise
-            detail = f"it took longer than {V3_INSTALL_DEADLINE_S:.0f} s"
+            detail = f"it took longer than {INSTALL_DEADLINE_S:.0f} s"
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -769,8 +688,8 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_key="firmware_update_failed",
                 translation_placeholders={"detail": detail},
             )
-        _LOGGER.info("%s: %s", self._ble_address, result.detail)
-        self._attr_installed_version = result.version_after or tag
+        _LOGGER.info("%s: firmware %s installed", self._ble_address, tag)
+        self._attr_installed_version = (result and result.version_after) or tag
         self.async_write_ha_state()
         if not rebooted:
             # The reboot went unseen: the reconnect clears the advertised flag.

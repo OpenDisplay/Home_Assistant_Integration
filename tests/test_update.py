@@ -297,11 +297,13 @@ async def test_install_flashes_and_records_the_new_version(
     setup_seen: Callable[[], Awaitable[None]],
     mock_ota: MagicMock,
 ) -> None:
-    """The image goes through the library's update(); the new version is reported."""
+    """The image goes through the library's update(); the entry reloads to read it back."""
     await setup_seen()
 
-    await _install(hass)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _install(hass)
 
+    reload.assert_called_once()
     mock_ota.update.assert_awaited_once()
     assert mock_ota.update.await_args.args[1] == b"firmware"
     mock_ota.flash.assert_not_awaited()
@@ -366,9 +368,11 @@ async def test_install_failures_surface_as_errors(
     mock_ota.update.side_effect = error
     await setup_seen()
 
-    with pytest.raises(HomeAssistantError, match="Firmware update failed"):
+    with pytest.raises(HomeAssistantError) as err:
         await _install(hass)
 
+    assert err.value.translation_key == "firmware_update_failed"
+    assert err.value.translation_placeholders["detail"] == str(error)
     # Progress is always cleared, so a retry is possible.
     assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
@@ -383,11 +387,13 @@ async def test_a_display_already_in_its_apploader_is_flashed_directly(
     await setup_seen()
     mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("no app here")
 
-    await _install(hass)
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        await _install(hass)
 
     mock_ota.update.assert_not_awaited()
     mock_ota.flash.assert_awaited_once()
     assert mock_ota.flash.await_args.args[1] == b"firmware"
+    reload.assert_called_once()
     assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == LATEST
 
 
