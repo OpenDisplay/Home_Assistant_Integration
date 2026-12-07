@@ -410,8 +410,8 @@ class OpenDisplayFirmwareUpdateEntity(
                 )
             else:
                 _LOGGER.debug("Failed to fetch latest firmware version: %s", err)
-        except aiohttp.ClientError as err:
-            _LOGGER.debug("Failed to fetch latest firmware version: %s", err)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("Failed to fetch latest firmware version: %r", err)
         return None
 
     def _release_for(self, tag: str) -> ReleaseDownloader:
@@ -442,6 +442,7 @@ class OpenDisplayFirmwareUpdateEntity(
         except (
             DownloadError,
             aiohttp.ClientError,
+            TimeoutError,  # aiohttp's total timeout; not a ClientError
             ValueError,
             KeyError,
             TypeError,
@@ -543,9 +544,9 @@ class OpenDisplayFirmwareUpdateEntity(
             raise _ReleaseUnusableError(
                 tag, f"its manifest is invalid ({err!r})"
             ) from err
-        except (DownloadError, aiohttp.ClientError) as err:
+        except (DownloadError, aiohttp.ClientError, TimeoutError) as err:
             raise HomeAssistantError(
-                f"Could not fetch the release manifest: {err}"
+                f"Could not fetch the release manifest: {err!r}"
             ) from err
         if (name := manifest.ble_ota_file(board)) is None:
             raise _ReleaseUnusableError(
@@ -557,8 +558,8 @@ class OpenDisplayFirmwareUpdateEntity(
             image = await release.fetch(name)
         except DownloadError as err:
             raise _ReleaseUnusableError(tag, str(err)) from err
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(f"Firmware download failed: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Firmware download failed: {err!r}") from err
         await self._async_update_with(tag, image)
 
     async def _async_install_move(self, tag: str) -> None:
@@ -568,8 +569,8 @@ class OpenDisplayFirmwareUpdateEntity(
             image = await self._release_for(tag).fetch(self._move_file)
         except DownloadError as err:
             raise _ReleaseUnusableError(tag, str(err)) from err
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(f"Firmware download failed: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Firmware download failed: {err!r}") from err
         await self._async_update_with(tag, image)
 
     async def _async_send(

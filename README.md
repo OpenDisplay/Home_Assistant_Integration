@@ -101,7 +101,10 @@ move from 2.x to firmware 3 is offered where the latest release can do it over
 Bluetooth (today a BG22) and has drive data for the display's panel: the update
 shows a warning, and after it the display stays blank until you confirm the
 repair "cannot draw its panel" (Settings → Repairs), which adds that drive data.
-A display with a 2.x key keeps it on firmware 3. Other moves (ESP32, nRF) need
+A display with a 2.x key takes it along; on the first
+connection to firmware 3 Home Assistant replaces it with a new key the display
+generates, so other clients (the web tool, another computer) then need the new
+key. Other moves (ESP32, nRF) need
 USB and are done outside Home Assistant. nRF displays return to
 their old firmware if the new one does not start; a BG22 waits in its
 bootloader for another try instead.

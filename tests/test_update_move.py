@@ -21,7 +21,7 @@ from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, Platfor
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_component import async_update_entity
-from opendisplay import GlobalConfig
+from opendisplay import BLEConnectionError, GlobalConfig
 from opendisplay.firmware import UpdateOutcome, UpdateResult
 from opendisplay.models.config_json import config_from_json
 from opendisplay.models.firmware import FirmwareVersion
@@ -270,7 +270,7 @@ async def test_no_offer_when_the_release_cannot_move_the_chip(
 async def test_a_display_with_a_key_is_offered_too(
     hass: HomeAssistant, setup_seen: Callable[[], Awaitable[None]]
 ) -> None:
-    """Firmware 3 keeps the 2.x key; the move reconnects with it."""
+    """Firmware 3 takes the 2.x key along; the move reconnects with it (HA then replaces it)."""
     await setup_seen()
 
     assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
@@ -385,3 +385,49 @@ async def test_another_major_is_not_offered_as_a_move(
 
     assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
     mock_panel_name.assert_not_called()
+
+
+async def test_an_interrupted_move_is_finished_in_the_apploader(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_opendisplay_device: MagicMock,
+    mock_update: AsyncMock,
+) -> None:
+    """Pressing Install again after a cut-off move sends the .gbl to the waiting AppLoader."""
+    await setup_seen()
+    mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("no app here")
+
+    with (
+        patch(
+            "custom_components.opendisplay.update.flash_apploader", AsyncMock()
+        ) as flash,
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+    ):
+        await _install(hass)
+
+    mock_update.assert_not_awaited()
+    flash.assert_awaited_once()
+    assert flash.await_args.args[1] == IMAGE
+    reload.assert_called_once()
+
+
+async def test_a_manifest_that_times_out_is_asked_for_again(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup_seen: Callable[[], Awaitable[None]],
+) -> None:
+    """A slow release download keeps the entity and its 2.x offer; the next poll tries again."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(UNIFIED_LATEST, json={"tag_name": TAG, "body": "3.x notes"})
+    aioclient_mock.get(GITHUB_LATEST, json={"tag_name": "v2.3.0", "body": "2.x notes"})
+    aioclient_mock.get(DOWNLOAD + "manifest.json", exc=TimeoutError())
+    await setup_seen()
+
+    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(UNIFIED_LATEST, json={"tag_name": TAG, "body": "3.x notes"})
+    aioclient_mock.get(DOWNLOAD + "manifest.json", text=json.dumps(_manifest()))
+    await async_update_entity(hass, ENTITY)
+
+    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
