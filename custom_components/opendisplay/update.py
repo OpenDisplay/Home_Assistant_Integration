@@ -10,7 +10,7 @@ from datetime import timedelta
 import hashlib
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
 from awesomeversion import AwesomeVersion
@@ -29,7 +29,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 import homeassistant.util.dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
-from opendisplay import Sec2KeyRequiredError, connect
+from opendisplay import GlobalConfig, Sec2KeyRequiredError, build_profile, connect
 from opendisplay.device import OpenDisplayDevice
 from opendisplay.exceptions import (
     AuthenticationFailedError,
@@ -44,8 +44,13 @@ from opendisplay.firmware import (
     update as firmware_update,
 )
 from opendisplay.models.enums import ICType
-from opendisplay.models.firmware import firmware_ota_asset, firmware_release_repo
+from opendisplay.models.firmware import (
+    FirmwareVersion,
+    firmware_ota_asset,
+    firmware_release_repo,
+)
 from opendisplay.ota import perform_silabs_ota
+from opendisplay.panels import MigrationPlan, PanelDatabase, plan_migration
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
 from .ble_lock import ble_connection
@@ -187,6 +192,50 @@ class _ReleaseUnusableError(HomeAssistantError):
 def _same_major(version: str, other: str) -> bool:
     """Whether two firmware versions share a major version (``v`` prefix allowed)."""
     return AwesomeVersion(version).major == AwesomeVersion(other).major
+
+
+# A 2.x BG22 moves to firmware 3 over the AppLoader (the manifest's ble-ota-from-2x flow).
+# Its stored config survives the update but has no drive data for its panel, which the
+# repair in repairs.py then adds; so the move is offered only where that repair can work.
+_MOVE_MAJOR: Final = 3
+# The firmware the display reports after the move, as far as planning cares (generation).
+_MOVED_FIRMWARE = FirmwareVersion(major=_MOVE_MAJOR, minor=0, patch=0, sha="")
+_MOVE_SUMMARY = (
+    "This moves the display to firmware 3. Afterwards it stays blank until you confirm "
+    'the repair "cannot draw its panel" under Settings → Repairs, which adds the drive '
+    "data for its panel ({panel_name})."
+)
+
+
+def _move_candidate(ic_type: int, firmware: FirmwareVersion, encrypted: bool) -> bool:
+    """Whether a display may be offered the move to firmware 3.
+
+    Only a BG22 on 2.x, the one chip whose move needs no USB. A display with a key is
+    left out until its key handling across the move has been tried on hardware.
+    """
+    return ic_type == ICType.EFR32BG22 and firmware["major"] == 2 and not encrypted
+
+
+def _move_plan(config: GlobalConfig, db: PanelDatabase) -> MigrationPlan:
+    """The drive data the config will need once the display runs firmware 3 (no I/O)."""
+    profile = build_profile(_MOVED_FIRMWARE, config, None)
+    return plan_migration(config, profile, db)
+
+
+def _move_panel_name(config: GlobalConfig) -> str | None:
+    """The panel the repair will add drive data for, or None when it cannot.
+
+    Loads the panel database from disk: run it in the executor.
+    """
+    plan = _move_plan(config, PanelDatabase.load())
+    if not plan.needed or plan.blocked or plan.entry is None:
+        return None
+    return plan.entry.name
+
+
+def _move_summary(panel_name: str) -> str:
+    """The warning shown above Install for the move (at most 255 characters)."""
+    return _MOVE_SUMMARY.format(panel_name=panel_name)
 
 
 def _unified_board(entry: OpenDisplayConfigEntry) -> str | None:
