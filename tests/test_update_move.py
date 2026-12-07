@@ -6,15 +6,11 @@ from pathlib import Path
 
 from opendisplay import GlobalConfig
 from opendisplay.models.config_json import config_from_json
-from opendisplay.models.enums import ICType
 from opendisplay.models.firmware import FirmwareVersion
-from opendisplay.panels import PanelDatabase
-import pytest
 
 from custom_components.opendisplay.update import (
     _move_candidate,
     _move_panel_name,
-    _move_plan,
     _move_summary,
 )
 
@@ -34,39 +30,24 @@ def _with_panel(config: GlobalConfig, panel_ic_type: int) -> GlobalConfig:
 # --- deciding the offer ----------------------------------------------------
 
 
-def test_a_2x_bg22_without_a_key_is_a_candidate() -> None:
-    """A BG22 on firmware 2.x with no key may be offered the move."""
-    assert _move_candidate(ICType.EFR32BG22, V2, encrypted=False) is True
+def test_a_display_on_2x_is_a_candidate_with_or_without_a_key() -> None:
+    """The chip is the release manifest's question; firmware 2.x is the candidate's."""
+    assert _move_candidate(V2) is True
 
 
-@pytest.mark.parametrize(
-    ("ic_type", "firmware", "encrypted"),
-    [
-        (ICType.NRF52840, V2, False),
-        (ICType.EFR32BG22, V3, False),
-        (ICType.EFR32BG22, V2, True),
-    ],
-)
-def test_other_chips_majors_and_encrypted_displays_are_not(
-    ic_type: int, firmware: FirmwareVersion, encrypted: bool
-) -> None:
-    """Other chips, displays already on 3.x and displays with a key get no offer."""
-    assert _move_candidate(ic_type, firmware, encrypted=encrypted) is False
+def test_a_display_on_3x_is_not_a_candidate() -> None:
+    """A 3.x display gets ordinary 3.x updates."""
+    assert _move_candidate(V3) is False
 
 
-def test_the_fixture_panel_has_a_preset() -> None:
-    """The 2.x config plans as a 3.x one: drive data is needed and available."""
-    plan = _move_plan(BG22_2X_CONFIG, PanelDatabase.load())
-
-    assert plan.needed is True
-    assert plan.blocked is False
-    assert plan.entry is not None
-    assert _move_panel_name(BG22_2X_CONFIG) == plan.entry.name
+def test_the_fixture_panel_has_drive_data_on_the_release() -> None:
+    """The 2.x config, planned for 3.3.2, needs drive data the database has."""
+    assert _move_panel_name(BG22_2X_CONFIG, V3) == "EP154YR_200x200"
 
 
-def test_an_unknown_panel_gets_no_offer() -> None:
-    """A panel with no drive data in the database is not offered the move."""
-    assert _move_panel_name(_with_panel(BG22_2X_CONFIG, 0)) is None
+def test_a_panel_without_drive_data_gets_no_offer() -> None:
+    """0x0001 has no 3.x drive data: the repair could not fix the move."""
+    assert _move_panel_name(_with_panel(BG22_2X_CONFIG, 0x0001), V3) is None
 
 
 def test_the_summary_fits() -> None:

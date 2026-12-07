@@ -29,7 +29,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 import homeassistant.util.dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
-from opendisplay import GlobalConfig, Sec2KeyRequiredError, build_profile, connect
+from opendisplay import GlobalConfig, Sec2KeyRequiredError, connect
 from opendisplay.device import OpenDisplayDevice
 from opendisplay.exceptions import (
     AuthenticationFailedError,
@@ -50,7 +50,7 @@ from opendisplay.models.firmware import (
     firmware_release_repo,
 )
 from opendisplay.ota import perform_silabs_ota
-from opendisplay.panels import MigrationPlan, PanelDatabase, plan_migration
+from opendisplay.panels import PanelDatabase, plan_move
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
 from .ble_lock import ble_connection
@@ -194,12 +194,11 @@ def _same_major(version: str, other: str) -> bool:
     return AwesomeVersion(version).major == AwesomeVersion(other).major
 
 
-# A 2.x BG22 moves to firmware 3 over the AppLoader (the manifest's ble-ota-from-2x flow).
-# Its stored config survives the update but has no drive data for its panel, which the
-# repair in repairs.py then adds; so the move is offered only where that repair can work.
+# A 2.x display moves to firmware 3 with the release file its manifest names
+# (ReleaseManifest.move_from_2x; today a BG22, over the AppLoader). The stored config
+# survives but has no drive data for its panel, which the repair in repairs.py then
+# adds; so the move is offered only where that repair can work.
 _MOVE_MAJOR: Final = 3
-# The firmware the display reports after the move, as far as planning cares (generation).
-_MOVED_FIRMWARE = FirmwareVersion(major=_MOVE_MAJOR, minor=0, patch=0, sha="")
 _MOVE_SUMMARY = (
     "This moves the display to firmware 3. Afterwards it stays blank until you confirm "
     'the repair "cannot draw its panel" under Settings → Repairs, which adds the drive '
@@ -207,34 +206,27 @@ _MOVE_SUMMARY = (
 )
 
 
-def _move_candidate(ic_type: int, firmware: FirmwareVersion, encrypted: bool) -> bool:
-    """Whether a display may be offered the move to firmware 3.
+def _move_candidate(firmware: FirmwareVersion) -> bool:
+    """Whether a display may be offered a move to firmware 3: it runs 2.x.
 
-    Only a BG22 on 2.x, the one chip whose move needs no USB. A display with a key is
-    left out until its key handling across the move has been tried on hardware.
+    Whether its chip can move over Bluetooth is the release manifest's answer.
     """
-    return ic_type == ICType.EFR32BG22 and firmware["major"] == 2 and not encrypted
+    return firmware["major"] == 2
 
 
-def _move_plan(config: GlobalConfig, db: PanelDatabase) -> MigrationPlan:
-    """The drive data the config will need once the display runs firmware 3 (no I/O)."""
-    profile = build_profile(_MOVED_FIRMWARE, config, None)
-    return plan_migration(config, profile, db)
+def _move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | None:
+    """Return the panel the repair will add drive data for after the move to ``firmware``.
 
-
-def _move_panel_name(config: GlobalConfig) -> str | None:
-    """The panel the repair will add drive data for, or None when it cannot.
-
-    Loads the panel database from disk: run it in the executor.
+    None when it could not. Loads the panel database from disk: run it in the executor.
     """
-    plan = _move_plan(config, PanelDatabase.load())
+    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
     if not plan.needed or plan.blocked or plan.entry is None:
         return None
     return plan.entry.name
 
 
 def _move_summary(panel_name: str) -> str:
-    """The warning shown above Install for the move (at most 255 characters)."""
+    """Return the warning shown above Install for the move (at most 255 characters)."""
     return _MOVE_SUMMARY.format(panel_name=panel_name)
 
 
