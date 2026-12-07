@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 import hashlib
 import logging
+import re
 import time
 from typing import TYPE_CHECKING, Any, Final
 
@@ -43,6 +44,7 @@ from opendisplay.firmware import (
     UpdateOutcome,
     update as firmware_update,
 )
+from opendisplay.firmware.download import DownloadError, ReleaseDownloader
 from opendisplay.models.enums import ICType
 from opendisplay.models.firmware import (
     FirmwareVersion,
@@ -225,6 +227,17 @@ def _move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | N
     return plan.entry.name
 
 
+def _tag_firmware(tag: str) -> FirmwareVersion | None:
+    """Return the firmware version a release tag names (``3.3.2`` or ``v3.3.2``), or None."""
+    match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", tag)
+    if match is None:
+        return None
+    major, minor, patch = match.groups()
+    return FirmwareVersion(
+        major=int(major), minor=int(minor), patch=int(patch or 0), sha=""
+    )
+
+
 def _move_summary(panel_name: str) -> str:
     """Return the warning shown above Install for the move (at most 255 characters)."""
     return _MOVE_SUMMARY.format(panel_name=panel_name)
@@ -316,6 +329,13 @@ class OpenDisplayFirmwareUpdateEntity(
         self._ble_address: str = entry.unique_id or ""
         self._entry = entry
         self._installing = False
+        # A display on 2.x may be offered the release that moves it to firmware 3.
+        self._two_x_repo = self._firmware_repo
+        self._move_possible = not v3 and _move_candidate(fw)
+        self._move_tag: str | None = None  # the release the move was decided for
+        self._move_panel: str | None = None  # set while the move is offered
+        self._move_file: str | None = None
+        self._release: ReleaseDownloader | None = None
 
         if self._unified_board is not None or (
             not v3 and ic_type in _OTA_INSTALL_IC_TYPES
@@ -348,11 +368,24 @@ class OpenDisplayFirmwareUpdateEntity(
             return f"https://github.com/{self._firmware_repo}/releases/tag/{self._attr_latest_version}"
         return None
 
+    @property
+    def supported_features(self) -> UpdateEntityFeature:
+        """Offer Install while the move to firmware 3 is offered, whatever the chip's 2.x path."""
+        features = super().supported_features
+        if self._move_panel is not None:
+            features |= UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+        return features
+
+    def _is_move(self, version: str) -> bool:
+        """Whether ``version`` is the firmware 3 release offered to move this display."""
+        return self._move_panel is not None and version == self._move_tag
+
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
-        """Never offer another major: 2.x to 3.0 needs the user (drive data, claiming)."""
-        return _same_major(latest_version, installed_version) and (
-            super().version_is_newer(latest_version, installed_version)
-        )
+        """Offer another major only as the move to 3.x, which the repair then finishes."""
+        return (
+            _same_major(latest_version, installed_version)
+            or self._is_move(latest_version)
+        ) and super().version_is_newer(latest_version, installed_version)
 
     async def async_release_notes(self) -> str | None:
         """Return the GitHub release body for the latest version."""
@@ -364,15 +397,11 @@ class OpenDisplayFirmwareUpdateEntity(
         await self.async_update()
         self.async_write_ha_state()
 
-    async def async_update(self) -> None:
-        """Fetch latest firmware version from GitHub."""
-        if self._firmware_repo is None:
-            return
+    async def _async_latest(self, repo: str) -> dict[str, Any] | None:
+        """Return ``repo``'s latest GitHub release, or None when it could not be read."""
         try:
-            data = await _async_github_json(
-                self.hass,
-                self._entry,
-                _GITHUB_LATEST.format(repo=self._firmware_repo),
+            return await _async_github_json(
+                self.hass, self._entry, _GITHUB_LATEST.format(repo=repo)
             )
         except GitHubRateLimitedError as err:
             _LOGGER.warning(
@@ -390,7 +419,76 @@ class OpenDisplayFirmwareUpdateEntity(
                 _LOGGER.debug("Failed to fetch latest firmware version: %s", err)
         except aiohttp.ClientError as err:
             _LOGGER.debug("Failed to fetch latest firmware version: %s", err)
-        else:
+        return None
+
+    def _release_for(self, tag: str) -> ReleaseDownloader:
+        """Return the Firmware_Unified release ``tag``: its manifest and files, kept in memory."""
+        if self._release is None or self._release.tag != tag:
+            session = async_get_clientsession(self.hass)
+
+            async def fetch(url: str) -> bytes:
+                async with session.get(
+                    url, timeout=aiohttp.ClientTimeout(total=120)
+                ) as resp:
+                    resp.raise_for_status()
+                    return await resp.read()
+
+            self._release = ReleaseDownloader(tag, fetch=fetch, store=False)
+        return self._release
+
+    async def _async_decide_move(self, tag: str) -> None:
+        """Decide, once per release, whether ``tag`` moves this display to firmware 3."""
+        if tag == self._move_tag:
+            return
+        firmware = _tag_firmware(tag)
+        if firmware is None or firmware["major"] != _MOVE_MAJOR:
+            self._move_tag, self._move_panel, self._move_file = tag, None, None
+            return
+        try:
+            manifest = await self._release_for(tag).manifest()
+        except (
+            DownloadError,
+            aiohttp.ClientError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as err:
+            _LOGGER.debug(
+                "Release %s: manifest not read (%s); asking again later", tag, err
+            )
+            return
+        board = manifest.move_from_2x(self._ic_type)
+        panel = None
+        if board is not None:
+            panel = await self.hass.async_add_executor_job(
+                _move_panel_name, self._entry.runtime_data.device_config, firmware
+            )
+        self._move_tag, self._move_panel = tag, panel
+        self._move_file = (
+            board.from_2x_files[0] if board is not None and panel else None
+        )
+
+    async def async_update(self) -> None:
+        """Fetch latest firmware version from GitHub."""
+        if self._move_possible:
+            data = await self._async_latest(_UNIFIED_REPO)
+            if data is not None and (tag := data.get("tag_name")):
+                await self._async_decide_move(tag)
+                if self._move_panel is not None and self._move_tag == tag:
+                    summary = _move_summary(self._move_panel)
+                    self._firmware_repo = _UNIFIED_REPO
+                    self._attr_latest_version = tag
+                    self._attr_release_summary = summary
+                    self._attr_release_notes = "\n\n".join(
+                        filter(None, (summary, data.get("body") or None))
+                    )
+                    return
+            self._firmware_repo = self._two_x_repo
+        if self._firmware_repo is None:
+            return
+        data = await self._async_latest(self._firmware_repo)
+        if data is not None:
+            self._attr_release_summary = None
             self._attr_latest_version = data.get("tag_name")
             self._attr_release_notes = data.get("body") or None
 

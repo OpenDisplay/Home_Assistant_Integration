@@ -225,13 +225,14 @@ async def test_another_major_is_not_installed_through_the_action(
 
 @pytest.mark.parametrize("firmware_version", [V2])
 @pytest.mark.parametrize("device_config", [_config(ICType.EFR32BG22)])
-async def test_a_2x_display_is_never_offered_3x(
+async def test_a_2x_display_the_release_cannot_move_is_not_offered_3x(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
     setup_seen: Callable[[], Awaitable[None]],
 ) -> None:
-    """The move from 2.x to 3.0 needs the user (drive data, claiming), so HA never offers it."""
+    """A release without a Bluetooth move for the chip (no ble-ota-from-2x) is not offered."""
     aioclient_mock.get(GITHUB_LATEST, json={"tag_name": "v3.0.0", "body": "moved"})
+    _serve(aioclient_mock, _manifest())  # boards for nRF52840 and ESP32-S3 only
     await setup_seen()
 
     state = hass.states.get(ENTITY)
