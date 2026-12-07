@@ -38,12 +38,6 @@ from . import (
 
 ENTITY = "update.opendisplay_1234_firmware"
 LATEST = "v1.9.9"
-GITHUB_RELEASE = f"https://api.github.com/repos/{OTA_REPO}/releases/tags/{LATEST}"
-RATE_LIMITED_HEADERS = {
-    "x-ratelimit-limit": "60",
-    "x-ratelimit-remaining": "0",
-    "x-ratelimit-reset": "1700000000",
-}
 
 
 @pytest.fixture
@@ -234,29 +228,6 @@ async def test_github_responses_are_shared_between_scans(
     await async_update_entity(hass, ENTITY)
 
     assert aioclient_mock.call_count == calls
-
-
-async def test_a_rate_limited_install_explains_the_limit(
-    hass: HomeAssistant,
-    aioclient_mock: AiohttpClientMocker,
-    setup_seen: Callable[[], Awaitable[None]],
-) -> None:
-    """An exhausted rate limit says so and when it resets, instead of a bare 403."""
-    aioclient_mock.get(GITHUB_RELEASE, status=403, headers=RATE_LIMITED_HEADERS)
-    await setup_seen()
-
-    with (
-        patch(
-            "custom_components.opendisplay.update.firmware_update", AsyncMock()
-        ) as update,
-        pytest.raises(HomeAssistantError) as err,
-    ):
-        await _install(hass)
-
-    assert err.value.translation_key == "github_rate_limited"
-    assert err.value.translation_placeholders["limit"] == "60"
-    update.assert_not_awaited()
-    assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
 # --- install ---------------------------------------------------------------

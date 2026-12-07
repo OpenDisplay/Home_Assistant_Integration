@@ -7,6 +7,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import partial
 import logging
 import re
 import time
@@ -69,7 +70,8 @@ SCAN_INTERVAL = timedelta(hours=6)
 
 
 _GITHUB_LATEST = "https://api.github.com/repos/{repo}/releases/latest"
-_GITHUB_RELEASE = "https://api.github.com/repos/{repo}/releases/tags/{tag}"
+# Release files come from github.com's CDN, not the API: no token, no rate limit.
+_GITHUB_DOWNLOAD = "https://github.com/{repo}/releases/download/{tag}/{file}"
 _GITHUB_HEADERS = {"Accept": "application/vnd.github+json"}
 
 # Every device on the same firmware repo asks GitHub the same question, so one
@@ -151,25 +153,23 @@ async def _async_github_json(
         return data
 
 
-# BLE OTA install is only offered for ICs where it completes reliably over an
-# ESPHome Bluetooth proxy — the usual HA OS path. EFR32BG22 (Silabs AppLoader)
-# does. nRF Legacy DFU does NOT: verified end-to-end, the device receives the
-# full, CRC-valid image but the final activate/commit write is unreliable over a
-# proxy and strands the device in the bootloader (it works over a *direct*
-# connection). So nRF firmware must be flashed directly / via USB-UF2, and OTA
-# install is not offered for it here — only release-note visibility.
+async def _async_get_bytes(hass: HomeAssistant, url: str) -> bytes:
+    """GET a release file."""
+    session = async_get_clientsession(hass)
+    async with session.get(url, timeout=aiohttp.ClientTimeout(total=120)) as resp:
+        resp.raise_for_status()
+        return await resp.read()
+
+
+# 2.x installs over Bluetooth only where they work through an ESPHome proxy: the
+# BG22's AppLoader does; nRF Legacy DFU strands the device in its bootloader.
 _OTA_INSTALL_IC_TYPES = {ICType.EFR32BG22}
 
-# Firmware 3.x comes from one repo for every chip, and its manifest names each board's files.
+# Firmware 3.x for every chip; a 3.x display is updated once it reports its release
+# board (3.1.0 on, Firmware_Unified#107), which names the file to take.
 _UNIFIED_REPO = "OpenDisplay/Firmware_Unified"
-# A 3.x display is updated only once it reports its release board (3.1.0 on,
-# Firmware_Unified#107): several boards share a chip, so the board names the file.
-# 3.0.x reports none, and on ESP32 it reported 3.0.0 whatever it ran
-# (Firmware_Unified#103); such a display is moved to 3.1 outside Home Assistant once.
-# Wall-clock ceiling on an install's Bluetooth part, so a display that keeps
-# half-connecting cannot hold the per-MAC BLE lock forever: a transfer over a proxy
-# (SMP or the AppLoader), the reboot and a panel redraw (the library allows 180 s
-# for the reboot alone), then a second link to confirm the image.
+# Ceiling on an install's Bluetooth part (transfer over a proxy, reboot, redraw,
+# confirming link), so a half-connecting display cannot hold the BLE lock forever.
 INSTALL_DEADLINE_S = 900.0
 
 
@@ -199,6 +199,15 @@ _MOVE_SUMMARY = (
     'the repair "cannot draw its panel" under Settings → Repairs, which adds the drive '
     "data for its panel ({panel_name})."
 )
+
+
+@dataclass(frozen=True)
+class _MoveOffer:
+    """The firmware 3 release offered to move a 2.x display."""
+
+    tag: str
+    panel: str  # the panel the repair adds drive data for
+    file: str  # the release file the manifest names for this chip
 
 
 def _move_candidate(firmware: FirmwareVersion) -> bool:
@@ -255,18 +264,9 @@ def _has_entity(entry: OpenDisplayConfigEntry) -> bool:
 
 
 def _format_firmware_version(major: int, minor: int, patch: int | None = None) -> str:
-    """Format firmware version to match GitHub tag convention.
+    """Format a firmware version as its GitHub tag (the minor byte is the tag's digits).
 
-    Firmware parses its own BUILD_VERSION string with a plain int conversion
-    (e.g. `atoi` on the substring after the dot), so the minor byte already
-    equals the literal digits in the tag_name (1.6 → 6, 1.71 → 71, 2.20 → 20).
-    No scaling is needed.
-
-    ``patch`` is None when py-opendisplay (or a cached firmware dict)
-    predates the trailing patch byte of the version response; the two-part
-    form keeps the old behavior. With patch available, the three-part form
-    lets a device on a patch release (e.g. 2.25.1) match its tag instead of
-    reporting a phantom pending update forever.
+    ``patch`` is None in firmware data cached before the version carried it.
     """
     if patch is None:
         return f"{major}.{minor}"
@@ -314,44 +314,26 @@ class OpenDisplayFirmwareUpdateEntity(
         self._attr_installed_version = _format_firmware_version(
             fw["major"], fw["minor"], fw.get("patch")
         )
-        ic_type = entry.runtime_data.device_config.system.ic_type
-        self._ic_type = ic_type
-        v3 = fw["major"] >= 3
+        self._ic_type = entry.runtime_data.device_config.system.ic_type
+        self._v3 = fw["major"] >= 3
         self._unified_board = _unified_board(entry)
-        self._firmware_repo = _UNIFIED_REPO if v3 else firmware_release_repo(ic_type)
         self._ble_address: str = entry.unique_id or ""
         self._entry = entry
         self._installing = False
-        # A display on 2.x may be offered the release that moves it to firmware 3.
-        self._two_x_repo = self._firmware_repo
-        self._move_possible = not v3 and _move_candidate(fw)
-        self._move_tag: str | None = None  # the release the move was decided for
-        self._move_panel: str | None = None  # set while the move is offered
-        self._move_file: str | None = None
+        self._move_decided_tag: str | None = None
+        self._move_offer: _MoveOffer | None = None
         self._release: ReleaseDownloader | None = None
 
-        if self._unified_board is not None or (
-            not v3 and ic_type in _OTA_INSTALL_IC_TYPES
-        ):
-            self._attr_supported_features = (
-                UpdateEntityFeature.INSTALL
-                | UpdateEntityFeature.PROGRESS
-                | UpdateEntityFeature.RELEASE_NOTES
-            )
-        else:
-            self._attr_supported_features = UpdateEntityFeature.RELEASE_NOTES
+    @property
+    def _firmware_repo(self) -> str | None:
+        """The repo the entity follows: Firmware_Unified on 3.x or while moving to it."""
+        if self._v3 or self._move_offer is not None:
+            return _UNIFIED_REPO
+        return firmware_release_repo(self._ic_type)
 
     @property
     def available(self) -> bool:
-        """Stay available while a firmware update is installing.
-
-        During an update the device leaves app mode for the AppLoader, so the
-        passive-BLE availability tracker would otherwise mark this entity
-        unavailable mid-install and hide the progress, making a working update
-        look like a silent failure. The install runs on its own BLE connection
-        and is unaffected by the app-mode advertisement stopping, so keep the
-        entity available until it finishes.
-        """
+        """Stay available while installing: the display stops advertising meanwhile."""
         return self._installing or super().available
 
     @property
@@ -363,15 +345,19 @@ class OpenDisplayFirmwareUpdateEntity(
 
     @property
     def supported_features(self) -> UpdateEntityFeature:
-        """Offer Install while the move to firmware 3 is offered, whatever the chip's 2.x path."""
-        features = super().supported_features
-        if self._move_panel is not None:
+        """Install where this display can be updated over Bluetooth, else notes only."""
+        features = UpdateEntityFeature.RELEASE_NOTES
+        if (
+            self._unified_board is not None
+            or (not self._v3 and self._ic_type in _OTA_INSTALL_IC_TYPES)
+            or self._move_offer is not None
+        ):
             features |= UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
         return features
 
     def _is_move(self, version: str) -> bool:
         """Whether ``version`` is the firmware 3 release offered to move this display."""
-        return self._move_panel is not None and version == self._move_tag
+        return self._move_offer is not None and version == self._move_offer.tag
 
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
         """Offer another major only as the move to 3.x, which the repair then finishes."""
@@ -417,25 +403,19 @@ class OpenDisplayFirmwareUpdateEntity(
     def _release_for(self, tag: str) -> ReleaseDownloader:
         """Return the Firmware_Unified release ``tag``: its manifest and files, kept in memory."""
         if self._release is None or self._release.tag != tag:
-            session = async_get_clientsession(self.hass)
-
-            async def fetch(url: str) -> bytes:
-                async with session.get(
-                    url, timeout=aiohttp.ClientTimeout(total=120)
-                ) as resp:
-                    resp.raise_for_status()
-                    return await resp.read()
-
-            self._release = ReleaseDownloader(tag, fetch=fetch, store=False)
+            self._release = ReleaseDownloader(
+                tag, fetch=partial(_async_get_bytes, self.hass), store=False
+            )
         return self._release
 
     async def _async_decide_move(self, tag: str) -> None:
         """Decide, once per release, whether ``tag`` moves this display to firmware 3."""
-        if tag == self._move_tag:
+        if tag == self._move_decided_tag:
             return
+        self._move_offer = None
         firmware = _tag_firmware(tag)
         if firmware is None or firmware["major"] != _MOVE_MAJOR:
-            self._move_tag, self._move_panel, self._move_file = tag, None, None
+            self._move_decided_tag = tag
             return
         try:
             manifest = await self._release_for(tag).manifest()
@@ -451,41 +431,45 @@ class OpenDisplayFirmwareUpdateEntity(
                 "Release %s: manifest not read (%s); asking again later", tag, err
             )
             return
-        board = manifest.move_from_2x(self._ic_type)
-        panel = None
-        if board is not None:
-            panel = await self.hass.async_add_executor_job(
-                _move_panel_name, self._entry.runtime_data.device_config, firmware
-            )
-        self._move_tag, self._move_panel = tag, panel
-        self._move_file = (
-            board.from_2x_files[0] if board is not None and panel else None
+        self._move_decided_tag = tag
+        if (board := manifest.move_from_2x(self._ic_type)) is None:
+            return
+        panel = await self.hass.async_add_executor_job(
+            _move_panel_name, self._entry.runtime_data.device_config, firmware
         )
+        if panel is not None:
+            self._move_offer = _MoveOffer(tag, panel, board.from_2x_files[0])
+
+    async def _async_apply_move(self, release: dict[str, Any]) -> bool:
+        """Offer ``release`` as the move to firmware 3; return whether it is offered."""
+        if not (tag := release.get("tag_name")):
+            return False
+        await self._async_decide_move(tag)
+        if (offer := self._move_offer) is None:
+            return False
+        summary = _move_summary(offer.panel)
+        self._attr_latest_version = tag
+        self._attr_release_summary = summary
+        # HA's Markdown draws a GitHub-style alert as a warning box.
+        self._attr_release_notes = "\n\n".join(
+            filter(None, (f"> [!WARNING]\n> {summary}", release.get("body")))
+        )
+        return True
 
     async def async_update(self) -> None:
         """Fetch latest firmware version from GitHub."""
-        if self._move_possible:
-            data = await self._async_latest(_UNIFIED_REPO)
-            if data is not None and (tag := data.get("tag_name")):
-                await self._async_decide_move(tag)
-                if self._move_panel is not None and self._move_tag == tag:
-                    summary = _move_summary(self._move_panel)
-                    self._firmware_repo = _UNIFIED_REPO
-                    self._attr_latest_version = tag
-                    self._attr_release_summary = summary
-                    # HA's Markdown draws a GitHub-style alert as a warning box.
-                    self._attr_release_notes = "\n\n".join(
-                        filter(None, (f"> [!WARNING]\n> {summary}", data.get("body")))
-                    )
-                    return
-            self._firmware_repo = self._two_x_repo
-        if self._firmware_repo is None:
+        if _move_candidate(self._entry.runtime_data.firmware):
+            release = await self._async_latest(_UNIFIED_REPO)
+            if release is None and self._move_offer is not None:
+                return  # keep the offer until GitHub answers again
+            if release is not None and await self._async_apply_move(release):
+                return
+        if (repo := self._firmware_repo) is None:
             return
-        data = await self._async_latest(self._firmware_repo)
-        if data is not None:
+        if (release := await self._async_latest(repo)) is not None:
             self._attr_release_summary = None
-            self._attr_latest_version = data.get("tag_name")
-            self._attr_release_notes = data.get("body") or None
+            self._attr_latest_version = release.get("tag_name")
+            self._attr_release_notes = release.get("body") or None
 
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
@@ -522,7 +506,10 @@ class OpenDisplayFirmwareUpdateEntity(
                 )
 
         if moving:
-            await self._async_install_move(tag)
+            assert self._move_offer is not None  # _is_move(tag) says it is set
+            await self._async_update_with(
+                tag, await self._fetch_image(tag, self._move_offer.file)
+            )
             return
         if self._unified_board is not None:
             await self._async_install_unified(tag, self._unified_board)
@@ -555,24 +542,16 @@ class OpenDisplayFirmwareUpdateEntity(
             )
         if manifest.artefact(name) is None:
             raise _ReleaseUnusableError(tag, f"its manifest does not list {name}")
-        try:
-            image = await release.fetch(name)
-        except DownloadError as err:
-            raise _ReleaseUnusableError(tag, str(err)) from err
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise HomeAssistantError(f"Firmware download failed: {err!r}") from err
-        await self._async_update_with(tag, image)
+        await self._async_update_with(tag, await self._fetch_image(tag, name))
 
-    async def _async_install_move(self, tag: str) -> None:
-        """Move a 2.x display to firmware 3 with the release file its manifest names."""
-        assert self._move_file is not None  # set whenever the move is offered
+    async def _fetch_image(self, tag: str, file: str) -> bytes:
+        """Return a Firmware_Unified release file, checked against its manifest."""
         try:
-            image = await self._release_for(tag).fetch(self._move_file)
+            return await self._release_for(tag).fetch(file)
         except DownloadError as err:
             raise _ReleaseUnusableError(tag, str(err)) from err
         except (aiohttp.ClientError, TimeoutError) as err:
             raise HomeAssistantError(f"Firmware download failed: {err!r}") from err
-        await self._async_update_with(tag, image)
 
     async def _async_send(
         self,
@@ -698,39 +677,11 @@ class OpenDisplayFirmwareUpdateEntity(
             self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
     async def _download_asset(self, tag: str, asset_name: str) -> bytes:
-        """Fetch the named asset from a GitHub release."""
+        """Return a 2.x release file (its name from ``firmware_ota_asset``)."""
+        url = _GITHUB_DOWNLOAD.format(
+            repo=self._firmware_repo, tag=tag, file=asset_name
+        )
         try:
-            # A rate-limited request raises GitHubRateLimitedError, which is
-            # already a HomeAssistantError with a translated, actionable message.
-            release = await _async_github_json(
-                self.hass,
-                self._entry,
-                _GITHUB_RELEASE.format(repo=self._firmware_repo, tag=tag),
-            )
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(
-                f"Could not fetch release metadata: {err}"
-            ) from err
-
-        for asset in release.get("assets", []):
-            if asset["name"] == asset_name:
-                download_url = asset["browser_download_url"]
-                break
-        else:
-            raise HomeAssistantError(
-                f"Asset '{asset_name}' not found in release {tag}; "
-                f"available: {[a['name'] for a in release.get('assets', [])]}"
-            )
-
-        # browser_download_url is served from github.com/CDN, not the API, so it
-        # does not count against the API rate limit and needs no token.
-        _LOGGER.debug("Downloading %s from %s", asset_name, download_url)
-        session = async_get_clientsession(self.hass)
-        try:
-            async with session.get(
-                download_url, timeout=aiohttp.ClientTimeout(total=120)
-            ) as resp:
-                resp.raise_for_status()
-                return await resp.read()
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(f"Firmware download failed: {err}") from err
+            return await _async_get_bytes(self.hass, url)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(f"Firmware download failed: {err!r}") from err
