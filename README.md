@@ -96,9 +96,16 @@ and installs them over Bluetooth on every board the release builds, ESP32
 included. The display reports its board, which names the file to take, and the
 file is checked against the release manifest first. This needs firmware 3.1 or
 newer, which reports the board; a display on 3.0 has no update entity until it
-is moved to 3.1 once with the web flasher or `opendisplay update --board`. A
-new major version is never offered: the move from 2.x to 3.0 needs you (drive
-data, claiming), so it is done outside Home Assistant. nRF displays return to
+is moved to 3.1 once with the web flasher or `opendisplay update --board`. The
+move from 2.x to firmware 3 is offered where the latest release can do it over
+Bluetooth (today a BG22) and has drive data for the display's panel: the update
+shows a warning, and after it the display stays blank until you confirm the
+repair "cannot draw its panel" (Settings → Repairs), which adds that drive data.
+A display with a 2.x key takes it along; on the first
+connection to firmware 3 Home Assistant replaces it with a new key the display
+generates, so other clients (the web tool, another computer) then need the new
+key. Other moves (ESP32, nRF) need
+USB and are done outside Home Assistant. nRF displays return to
 their old firmware if the new one does not start; a BG22 waits in its
 bootloader for another try instead.
 

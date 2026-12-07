@@ -16,10 +16,17 @@ from opendisplay import (
     OpenDisplayError,
     Sec2KeyRequiredError,
 )
+from opendisplay.models.config_json import config_to_json
+from opendisplay.protocol import serialize_config
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS, _get_platforms
+from custom_components.opendisplay import (
+    BASE_PLATFORMS,
+    FLEX_PLATFORMS,
+    _get_platforms,
+    async_migrate_entry,
+)
 from custom_components.opendisplay.const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
@@ -34,6 +41,7 @@ from . import (
     DEVICE_CONFIG,
     ENCRYPTION_KEY,
     LANDING_URL,
+    TEST_ADDRESS,
     ZEROCONF_INFO,
     make_cached_state,
     make_sleepy_device_config,
@@ -287,6 +295,73 @@ async def test_setup_from_cache_when_a_sleepy_device_is_dark(
     mock_opendisplay_device_class.assert_not_called()
     # And schedules a re-interrogation for the next time the tag is awake.
     assert mock_config_entry.runtime_data.config_resync_pending is True
+
+
+@pytest.mark.parametrize("device_config", [make_sleepy_device_config()])
+async def test_the_cache_holds_the_config_bytes_and_sets_up_from_them(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """A live setup caches the config as the device sends it, and a dark start reads it."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert "config_tlv" in mock_config_entry.data[CONF_CACHED_STATE]
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    with patch(
+        "custom_components.opendisplay.async_ble_device_from_address",
+        return_value=None,
+    ):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert mock_config_entry.runtime_data.config_resync_pending  # set up from the cache
+    assert serialize_config(mock_config_entry.runtime_data.device_config) == (
+        serialize_config(make_sleepy_device_config())
+    )
+
+
+async def test_migration_turns_a_config_json_cache_into_bytes(
+    hass: HomeAssistant,
+) -> None:
+    """Entries before 1.2 cached config JSON; the migration stores the bytes."""
+    cached = make_cached_state(make_sleepy_device_config())
+    del cached["config_tlv"]
+    cached["config"] = config_to_json(make_sleepy_device_config())
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=TEST_ADDRESS,
+        minor_version=1,
+        data={CONF_CACHED_STATE: cached},
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry)
+
+    assert entry.minor_version == 2
+    migrated = entry.data[CONF_CACHED_STATE]
+    assert "config" not in migrated
+    assert bytes.fromhex(migrated["config_tlv"]) == serialize_config(
+        make_sleepy_device_config()
+    )
+    assert migrated["firmware"] == cached["firmware"]
+
+
+async def test_migration_drops_a_cache_it_cannot_read(hass: HomeAssistant) -> None:
+    """A cache that does not parse is dropped; the next live setup writes a new one."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=TEST_ADDRESS,
+        minor_version=1,
+        data={CONF_CACHED_STATE: {"config": {"packets": "garbage"}}},
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_migrate_entry(hass, entry)
+
+    assert entry.minor_version == 2
+    assert CONF_CACHED_STATE not in entry.data
 
 
 @pytest.mark.parametrize("device_config", [make_sleepy_device_config()])

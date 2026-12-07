@@ -389,6 +389,7 @@ class DeliveryManager:
         if device_config is None:
             return
         runtime = self._entry.runtime_data
+        config_changed = device_config != runtime.device_config
         runtime.firmware = fw
         runtime.device_config = device_config
         runtime.is_flex = is_flex
@@ -407,6 +408,8 @@ class DeliveryManager:
             runtime.firmware_update_offered,
         )
         _LOGGER.debug("%s: config resync complete", self._address)
+        if config_changed:  # the entities were built from the old config
+            self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
     # -- expiry -------------------------------------------------------------
 

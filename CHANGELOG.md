@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.1.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.1...4.1.0) (2026-12-07)
+
+
+### Features
+
+* decide the firmware 3 move with py-opendisplay's plan_move ([76956e7](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/76956e75c4965c4478db62b80e173100be8cd15d))
+* decide whether a 2.x BG22 display can move to firmware 3 ([74d953c](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/74d953c1748646ff6da2526ac55303a70486841b))
+* install the firmware 3 move with py-opendisplay's update() ([b2938c5](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/b2938c5f33a37e1464f637c736e7b4c81b618e9c))
+* offer firmware 3 to 2.x displays the release can move ([2d0c3cd](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/2d0c3cdf359e8aa1836cdc1bf63960d867b44450))
+* show the firmware 3 move warning as a warning box ([bf025ae](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/bf025ae7b85b0f818b3e3db83c0d982b70b91905))
+
+
+### Bug Fixes
+
+* **deps:** py-opendisplay 8.10.1, which reads a config again when a chunk is lost ([2d241ee](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/2d241eeed721c91548a4b54d268700c16fce7553))
+* keep the update entity when a release download times out; say that a moved key is replaced ([edbd504](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/edbd504ad9b4da06a2318b47226cb54ae6f1dd95))
+
+## [4.0.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.0...4.0.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** bump odl-renderer to 0.5.17 ([22d85bf](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/22d85bf05fafc202baed37c1b4c4d88cfd62d17f))
+* **deps:** bump py-opendisplay to 8.9.1 ([46ae377](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/46ae3779e530399b6181c20b78730a36e3a3db7d))
+* **deps:** bump py-opendisplay to 8.9.2 ([0ccd0fa](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/0ccd0fafabc8ab5cebd1319cce401de3c3d47d97))
+* **deps:** declare epaper-dithering and cap py-opendisplay below 9 ([6f4075c](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/6f4075cf103019819e52cbcfce35d3dec916185b))
+* keep button entities when set up from a cache written before 4.0.0 ([de71cfa](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/de71cfab11f68fc01e93194839523079a9553f4f))
+
 ## [4.0.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/3.2.0...4.0.0) (2026-12-04)
 
 

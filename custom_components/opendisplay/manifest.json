@@ -24,11 +24,12 @@
     "opendisplay"
   ],
   "requirements": [
-    "py-opendisplay[silabs-ota]>=8.9.1",
+    "py-opendisplay[silabs-ota]>=8.10.1,<9",
+    "epaper-dithering>=7.1.0,<8",
     "silabs-ble-ota==0.1.0",
-    "odl-renderer>=0.5.15,<0.6"
+    "odl-renderer>=0.5.17,<0.6"
   ],
-  "version": "4.0.0",
+  "version": "4.1.0",
   "zeroconf": [
     "_opendisplay._tcp.local."
   ]

@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "packets": [
+    {
+      "id": "1",
+      "name": "system_config",
+      "fields": {
+        "ic_type": "6",
+        "communication_modes": "0x1",
+        "device_flags": "0x3",
+        "pwr_pin": "0x00",
+        "pwr_pin_2": "0x00",
+        "pwr_pin_3": "0x00",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "2",
+      "name": "manufacturer_data",
+      "fields": {
+        "manufacturer_id": "3",
+        "board_type": "4",
+        "board_revision": "0x1",
+        "simple_config_driver_index": "16",
+        "simple_config_display_index": "3",
+        "simple_config_power_index": "5",
+        "simple_config_configured_at": "1787659533",
+        "firmware_flags": "0x0",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "4",
+      "name": "power_option",
+      "fields": {
+        "power_mode": "1",
+        "battery_capacity_mah": "0x258",
+        "sleep_timeout_ms": "0x9c40",
+        "tx_power": "0x8",
+        "sleep_flags": "0x0",
+        "battery_sense_pin": "0xff",
+        "battery_sense_enable_pin": "0xff",
+        "battery_sense_flags": "0x0",
+        "capacity_estimator": "4",
+        "voltage_scaling_factor": "0x0",
+        "deep_sleep_current_ua": "0x14",
+        "deep_sleep_time_seconds": "0x0",
+        "charge_enable_pin": "0x0",
+        "charge_state_pin": "0x0",
+        "charger_flags": "0x0",
+        "min_wake_time_seconds": "0x0",
+        "screen_timeout_seconds": "0x0",
+        "reserved": "0x00000000"
+      }
+    },
+    {
+      "id": "32",
+      "name": "display",
+      "fields": {
+        "instance_number": "0x0",
+        "display_technology": "1",
+        "panel_ic_type": "56",
+        "pixel_width": "0xc8",
+        "pixel_height": "0xc8",
+        "active_width_mm": "0x1a",
+        "active_height_mm": "0x1a",
+        "legacy_tagtype": "0x0",
+        "rotation": "0",
+        "reset_pin": "0x7",
+        "busy_pin": "0x8",
+        "dc_pin": "0x6",
+        "cs_pin": "0x10",
+        "data_pin": "0x3",
+        "partial_update_support": "0",
+        "color_scheme": "3",
+        "transmission_modes": "0x9",
+        "clk_pin": "0x4",
+        "cs_pin_2": "0xff",
+        "reserved_pin_3": "0xff",
+        "reserved_pin_4": "0xff",
+        "reserved_pin_5": "0xff",
+        "reserved_pin_6": "0xff",
+        "reserved_pin_7": "0xff",
+        "reserved_pin_8": "0xff",
+        "full_update_mC": "0x4c",
+        "frame_split": "0",
+        "frame_scan": "0",
+        "part_width": "0",
+        "part_stride": "0",
+        "plane_invert": "0",
+        "pixel_pack": "0",
+        "row_order": "0",
+        "reserved": "0x00000000"
+      }
+    },
+    {
+      "id": "33",
+      "name": "led",
+      "fields": {
+        "instance_number": "0x0",
+        "led_type": "0",
+        "led_1_r": "0x25",
+        "led_2_g": "0x26",
+        "led_3_b": "0x27",
+        "led_4": "0xff",
+        "led_flags": "0x7",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "36",
+      "name": "databus",
+      "fields": {
+        "instance_number": "0x0",
+        "bus_type": "1",
+        "pin_1": "0x31",
+        "pin_2": "0x33",
+        "pin_3": "0x0",
+        "pin_4": "0x0",
+        "pin_5": "0x0",
+        "pin_6": "0x0",
+        "pin_7": "0x0",
+        "bus_speed_hz": "0x61a80",
+        "bus_flags": "0x0",
+        "pullups": "0x0",
+        "pulldowns": "0x0",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "37",
+      "name": "binary_input",
+      "fields": {
+        "instance_number": "0x0",
+        "input_type": "1",
+        "display_as": "1",
+        "inputpin1": "0x11",
+        "inputpin2": "0xff",
+        "inputpin3": "0xff",
+        "inputpin4": "0xff",
+        "inputpin5": "0xff",
+        "inputpin6": "0xff",
+        "inputpin7": "0xff",
+        "inputpin8": "0xff",
+        "isused": "0x1",
+        "invert": "0x1",
+        "pullups": "0x1",
+        "pulldowns": "0x0",
+        "button_data_byte_index": "0x0",
+        "power_off_flags": "0x0",
+        "power_off_hold_sec": "0x0",
+        "reserved": "0x000000000000000000000000"
+      }
+    },
+    {
+      "id": "42",
+      "name": "nfc_config",
+      "fields": {
+        "instance_number": "0x0",
+        "nfc_ic_type": "1",
+        "bus_instance": "0x0",
+        "flags": "0x1",
+        "field_detect_pin": "0x32",
+        "field_detect_mode": "2",
+        "field_detect_active": "1",
+        "field_detect_debounce_ms": "0x0",
+        "power_pin": "0x30",
+        "power_active": "1",
+        "power_on_delay_ms": "0x28",
+        "power_off_delay_ms": "0x0",
+        "adv_button_byte_index": "1",
+        "adv_button_button_id": "0x7",
+        "reserved_pin_1": "0x0",
+        "reserved_pin_2": "0x0",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "43",
+      "name": "flash_config",
+      "fields": {
+        "instance_number": "0x0",
+        "flash_ic_type": "0",
+        "bus_instance": "0x0",
+        "flags": "0x1",
+        "mosi_pin": "0x21",
+        "sck_pin": "0x22",
+        "cs_pin": "0x23",
+        "power_pin": "0xff",
+        "power_active": "1",
+        "power_on_delay_ms": "0x0",
+        "power_off_delay_ms": "0x0",
+        "mode": "0x0",
+        "miso_pin": "0xff",
+        "wp_pin": "0xff",
+        "hold_pin": "0xff",
+        "reserved": "0x0"
+      }
+    },
+    {
+      "id": "44",
+      "name": "data_extended",
+      "fields": {
+        "manufacturer_name": "SOL",
+        "model_name": "M3 Silabs Pro",
+        "serial_number": "",
+        "friendly_name": "",
+        "device_location": "",
+        "device_id": "",
+        "custom_string_1": "",
+        "custom_string_2": "",
+        "custom_string_3": ""
+      }
+    }
+  ],
+  "exported_at": "2026-12-07T13:04:45.017Z",
+  "exported_by": "py-opendisplay",
+  "findmy_config_raw": "0x002d030a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+}

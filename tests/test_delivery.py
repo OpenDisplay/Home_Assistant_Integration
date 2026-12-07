@@ -480,6 +480,31 @@ async def test_drain_config_resync_updates_runtime_and_cache(
     cache.assert_called_once()
 
 
+@pytest.mark.parametrize("changed", [True, False])
+async def test_a_resync_that_finds_another_config_reloads_the_entry(
+    hass: HomeAssistant, entry: MockConfigEntry, manager: DeliveryManager, changed: bool
+) -> None:
+    """The entities were built from the config at setup: another one rebuilds them."""
+    device = _uploading_device()
+    device.read_firmware_version = AsyncMock(
+        return_value={"major": 1, "minor": 2, "sha": "abc"}
+    )
+    device.is_flex = False
+    device.landing_url = MagicMock(return_value="http://landing")
+    device.config = MagicMock() if changed else entry.runtime_data.device_config
+
+    with (
+        connects_to(device),
+        patch("custom_components.opendisplay._write_cache"),
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+    ):
+        manager.request_config_resync()
+        await manager._deliver()
+        await hass.async_block_till_done()
+
+    assert reload.call_count == (1 if changed else 0)
+
+
 async def test_shutdown_detaches_from_wakes_and_cancels_the_expiry(
     hass: HomeAssistant, manager: DeliveryManager
 ) -> None:
