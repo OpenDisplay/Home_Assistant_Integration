@@ -7,7 +7,6 @@ from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
-import hashlib
 import logging
 import re
 import time
@@ -31,7 +30,6 @@ import homeassistant.util.dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from opendisplay import GlobalConfig, Sec2KeyRequiredError, connect
-from opendisplay.device import OpenDisplayDevice
 from opendisplay.exceptions import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
@@ -40,8 +38,9 @@ from opendisplay.exceptions import (
     OTAError,
 )
 from opendisplay.firmware import (
-    ReleaseManifest,
     UpdateOutcome,
+    UpdateResult,
+    flash_apploader,
     update as firmware_update,
 )
 from opendisplay.firmware.download import DownloadError, ReleaseDownloader
@@ -51,7 +50,6 @@ from opendisplay.models.firmware import (
     firmware_ota_asset,
     firmware_release_repo,
 )
-from opendisplay.ota import perform_silabs_ota
 from opendisplay.panels import PanelDatabase, plan_move
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
@@ -71,7 +69,7 @@ PARALLEL_UPDATES = 1
 SCAN_INTERVAL = timedelta(hours=6)
 
 # Wall-clock ceiling on the BLE portion of an OTA (DFU trigger + AppLoader flash).
-# perform_silabs_ota retries the connection internally, so a device that keeps
+# flash_apploader retries finding the device, so a device that keeps
 # half-connecting could otherwise hold the per-MAC BLE lock indefinitely. Sized
 # for a full flash over a slow link; a breach is a genuine failure, not a healthy
 # transfer. The firmware download runs outside this (its own aiohttp timeout).
@@ -539,110 +537,85 @@ class OpenDisplayFirmwareUpdateEntity(
                 f"No BLE OTA asset available for IC type {self._ic_type}"
             )
 
+        firmware_bytes = await self._download_asset(tag, asset_name)
+        await self._async_update_2x(tag, firmware_bytes)
+
+    async def _async_update_2x(self, tag: str, image: bytes) -> None:
+        """Update a 2.x display over its AppLoader with the library's ``update()``.
+
+        A display that cannot be reached in app mode may already wait in its AppLoader
+        (an interrupted OTA, or a brown-out before it committed): the image is then
+        sent to it directly, so Home Assistant can recover it instead of failing.
+        """
         self._installing = True
         self._attr_in_progress = True
         self.async_write_ha_state()
 
-        last_pct: list[int] = [-1]
-
-        def _on_progress(pct: float) -> None:
-            new_pct = int(pct)
-            if new_pct != last_pct[0]:
-                last_pct[0] = new_pct
-                self._attr_in_progress = new_pct
+        def _on_progress(sent: int, total: int) -> None:
+            pct = sent * 100 // total if total else 0
+            if pct != self._attr_update_percentage:
+                self._attr_update_percentage = pct
                 self.async_write_ha_state()
 
-        def _on_log(msg: str) -> None:
-            _LOGGER.debug("OTA: %s", msg)
+        async def _find(address: str) -> BLEDevice | None:
+            return async_ble_device_from_address(self.hass, address, connectable=True)
 
         # Bound to the OTA deadline block so its .expired() distinguishes a
-        # deadline breach from an unrelated TimeoutError (e.g. an aiohttp download
-        # total-timeout, which is a bare TimeoutError, not an aiohttp.ClientError).
+        # deadline breach from an unrelated TimeoutError.
         ota_deadline: asyncio.Timeout | None = None
+        result: UpdateResult | None = None
         try:
-            firmware_bytes = await self._download_asset(tag, asset_name)
-
-            ble_device = async_ble_device_from_address(
-                self.hass, self._ble_address, connectable=True
-            )
+            ble_device = await _find(self._ble_address)
             if ble_device is None:
                 raise HomeAssistantError(
                     "Device not reachable over Bluetooth; bring it within range and retry"
                 )
-
-            # Hold the per-MAC BLE lock across the whole OTA (DFU trigger +
-            # AppLoader flash) so a drawcustom/upload/LED/buzzer service call on
-            # this tag can't open an overlapping connection mid-flash. This op
-            # only takes the lock here — it never calls back into a locked
-            # service op — so there is no re-entrant deadlock. The download above
-            # runs outside the lock so it doesn't block other BLE ops needlessly.
-            # Bound the BLE work with a wall-clock deadline so a device that keeps
-            # half-connecting can't hold the lock forever (OTA_INSTALL_DEADLINE_S).
+            # Hold the per-MAC BLE lock across the whole OTA so no other service
+            # call opens an overlapping connection mid-flash, within a wall-clock
+            # deadline so a half-connecting device cannot hold the lock forever.
             async with (
                 asyncio.timeout(OTA_INSTALL_DEADLINE_S) as ota_deadline,
                 ble_connection(self._ble_address, "firmware update (OTA)"),
             ):
-                # Only EFR32BG22 (Silabs AppLoader) is flashed over BLE here — see
-                # _OTA_INSTALL_IC_TYPES. The device is either in app mode (and needs
-                # the DFU trigger) or already in the AppLoader at the same address (a
-                # previous OTA was interrupted, or it browned out before committing).
-                # Try to trigger from app mode, but tolerate the connect failing —
-                # then the device is already in the AppLoader and we flash it
-                # directly, so HA can recover a stuck device instead of failing hard.
-                # A stale proxy GATT cache from a prior interrupted OTA is handled at
-                # the connection layer: BLEConnection.connect() clears it and retries.
+                connected = False
                 try:
-                    _on_log("Connecting to trigger DFU bootloader…")
-                    async with OpenDisplayDevice(
-                        mac_address=self._ble_address,
+                    async with connect(
+                        address=self._ble_address,
                         ble_device=ble_device,
                         encryption_key=_get_encryption_key(self._entry),
+                        key_store=EntryKeyStore(self.hass, self._entry),
                     ) as device:
-                        # Clear the (now fresh) app-mode GATT from the proxy cache so
-                        # the post-reboot AppLoader connection re-discovers the OTA
-                        # service instead of these app-firmware handles.
-                        cleared = await device.clear_gatt_cache()
-                        _on_log(f"Proxy GATT cache clear requested: {cleared}")
-                        await device.trigger_dfu_bootloader()
+                        connected = True
+                        result = await firmware_update(
+                            device, image, on_progress=_on_progress, find_device=_find
+                        )
                 except BLEConnectionError as err:
-                    _on_log(
-                        f"App-mode connect failed ({err}); device is likely already "
-                        "in the AppLoader — attempting OTA directly."
+                    if connected:
+                        raise
+                    _LOGGER.debug(
+                        "%s: app-mode connect failed (%s); sending the image to the AppLoader",
+                        self._ble_address,
+                        err,
                     )
-
-                # AppLoader advertises at the same address; perform_silabs_ota
-                # retries the connection internally until it is ready.
-                ota_device = async_ble_device_from_address(
-                    self.hass, self._ble_address, connectable=True
-                )
-                if ota_device is None:
-                    raise HomeAssistantError(
-                        "Device not reachable in OTA mode; bring it within range and retry"
+                    await flash_apploader(
+                        self._ble_address,
+                        image,
+                        find_device=_find,
+                        on_progress=_on_progress,
                     )
-                await perform_silabs_ota(
-                    firmware_bytes,
-                    ota_device,
-                    on_progress=_on_progress,
-                    on_log=_on_log,
-                )
-
-                self._attr_installed_version = tag
-                _LOGGER.info("Firmware updated to %s", tag)
-
         except TimeoutError as err:
-            # Only relabel when our OTA deadline actually fired; re-raise any other
-            # TimeoutError (e.g. a download total-timeout) with its true cause.
+            # Only relabel when our OTA deadline actually fired.
             if ota_deadline is not None and ota_deadline.expired():
                 raise HomeAssistantError(
                     f"Firmware update timed out after {OTA_INSTALL_DEADLINE_S:.0f}s"
                 ) from err
             raise
-        except (AuthenticationFailedError, AuthenticationRequiredError) as err:
-            # The app-mode connect for the DFU trigger authenticates with the
-            # stored key. An auth failure here is a subclass of OpenDisplayError,
-            # not OTAError/BLEConnectionError, so without this it would leak as a
-            # raw exception with no reauth. Start reauth and surface the standard
-            # auth message.
+        except (
+            AuthenticationFailedError,
+            AuthenticationRequiredError,
+            Sec2KeyRequiredError,
+            ConfigEntryAuthFailed,
+        ) as err:
             _LOGGER.warning(
                 "%s: device rejected the encryption key during OTA (%s); "
                 "reauthentication required",
@@ -654,42 +627,49 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_domain=DOMAIN,
                 translation_key="authentication_error",
             ) from err
-        except ConfigEntryAuthFailed as err:
-            # Malformed stored key — already logged at ERROR in _get_encryption_key.
-            # Convert to reauth + the standard auth message (a raw ConfigEntryAuthFailed
-            # from an entity method does not auto-trigger reauth).
-            self._entry.async_start_reauth(self.hass)
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="authentication_error",
-            ) from err
         except (OTAError, BLEConnectionError) as err:
             raise HomeAssistantError(f"Firmware update failed: {err}") from err
         finally:
             self._installing = False
             self._attr_in_progress = False
+            self._attr_update_percentage = None
             self.async_write_ha_state()
+
+        if result is not None and result.outcome is not UpdateOutcome.UPDATED:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="firmware_update_failed",
+                translation_placeholders={"detail": result.detail},
+            )
+        self._attr_installed_version = tag
+        _LOGGER.info("Firmware updated to %s", tag)
+        self.async_write_ha_state()
 
     async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""
-        data = await self._download_asset(tag, "manifest.json")
+        release = self._release_for(tag)
         try:
-            manifest = ReleaseManifest.parse(data)
+            manifest = await release.manifest()
         except (KeyError, TypeError, ValueError) as err:
             raise _ReleaseUnusableError(
                 tag, f"its manifest is invalid ({err!r})"
+            ) from err
+        except (DownloadError, aiohttp.ClientError) as err:
+            raise HomeAssistantError(
+                f"Could not fetch the release manifest: {err}"
             ) from err
         if (name := manifest.ble_ota_file(board)) is None:
             raise _ReleaseUnusableError(
                 tag, f"it has no Bluetooth update for board {board}"
             )
-        if (artefact := manifest.artefact(name)) is None:
+        if manifest.artefact(name) is None:
             raise _ReleaseUnusableError(tag, f"its manifest does not list {name}")
-        image = await self._download_asset(tag, artefact.file)
-        if hashlib.sha256(image).hexdigest() != artefact.sha256:
-            raise _ReleaseUnusableError(
-                tag, f"{artefact.file} does not match the manifest's SHA-256"
-            )
+        try:
+            image = await release.fetch(name)
+        except DownloadError as err:
+            raise _ReleaseUnusableError(tag, str(err)) from err
+        except aiohttp.ClientError as err:
+            raise HomeAssistantError(f"Firmware download failed: {err}") from err
         await self._async_update_with(tag, image)
 
     async def _async_install_move(self, tag: str) -> None:

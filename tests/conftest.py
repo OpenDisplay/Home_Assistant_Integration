@@ -33,7 +33,6 @@ from . import (
 # Every module that imports these by name needs its own patch, since patching
 # the source module would not reach the already-bound references.
 _DEVICE_NAMESPACES = (
-    "custom_components.opendisplay.update.OpenDisplayDevice",
     "custom_components.opendisplay.services.OpenDisplayDevice",
     "custom_components.opendisplay.transport.OpenDisplayDevice",
     "custom_components.opendisplay.delivery.OpenDisplayDevice",

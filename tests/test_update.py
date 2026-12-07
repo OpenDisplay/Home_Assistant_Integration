@@ -1,6 +1,6 @@
 """Test the OpenDisplay firmware update entity."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_component import async_update_entity
 from opendisplay import AuthenticationFailedError, BLEConnectionError
+from opendisplay.firmware import UpdateOutcome, UpdateResult
 from opendisplay.ota import OTAError
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -246,15 +247,15 @@ async def test_a_rate_limited_install_explains_the_limit(
 
     with (
         patch(
-            "custom_components.opendisplay.update.perform_silabs_ota", AsyncMock()
-        ) as ota,
+            "custom_components.opendisplay.update.firmware_update", AsyncMock()
+        ) as update,
         pytest.raises(HomeAssistantError) as err,
     ):
         await _install(hass)
 
     assert err.value.translation_key == "github_rate_limited"
     assert err.value.translation_placeholders["limit"] == "60"
-    ota.assert_not_awaited()
+    update.assert_not_awaited()
     assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
@@ -262,19 +263,27 @@ async def test_a_rate_limited_install_explains_the_limit(
 
 
 @pytest.fixture
-def mock_ota() -> MagicMock:
-    """Patch the BLE OTA flash and the asset download."""
+def mock_ota() -> Iterator[MagicMock]:
+    """Patch the library's update() and flash_apploader(), and the asset download.
+
+    ``update`` reports the new version; ``flash`` stands for a display already in
+    its AppLoader.
+    """
+    result = UpdateResult(UpdateOutcome.UPDATED, "1.2.3", LATEST, "updated")
     with (
         patch(
-            "custom_components.opendisplay.update.perform_silabs_ota",
-            AsyncMock(),
-        ) as ota,
+            "custom_components.opendisplay.update.firmware_update",
+            AsyncMock(return_value=result),
+        ) as update,
+        patch(
+            "custom_components.opendisplay.update.flash_apploader", AsyncMock()
+        ) as flash,
         patch(
             "custom_components.opendisplay.update.OpenDisplayFirmwareUpdateEntity._download_asset",
             AsyncMock(return_value=b"firmware"),
         ),
     ):
-        yield ota
+        yield MagicMock(update=update, flash=flash)
 
 
 async def _install(hass: HomeAssistant) -> None:
@@ -288,12 +297,14 @@ async def test_install_flashes_and_records_the_new_version(
     setup_seen: Callable[[], Awaitable[None]],
     mock_ota: MagicMock,
 ) -> None:
-    """A successful OTA updates the reported installed version."""
+    """The image goes through the library's update(); the new version is reported."""
     await setup_seen()
 
     await _install(hass)
 
-    mock_ota.assert_awaited_once()
+    mock_ota.update.assert_awaited_once()
+    assert mock_ota.update.await_args.args[1] == b"firmware"
+    mock_ota.flash.assert_not_awaited()
     state = hass.states.get(ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == LATEST
     assert state.attributes[ATTR_IN_PROGRESS] is False
@@ -307,18 +318,39 @@ async def test_install_reports_progress(
     """A progress callback mid-flash is visible in the entity state."""
     mid_flash = {}
 
-    async def _flash(firmware, device, on_progress, on_log):
-        on_progress(42.0)
+    async def _update(device, image, *, on_progress, find_device):
+        on_progress(42, 100)
         await hass.async_block_till_done()
         mid_flash.update(hass.states.get(ENTITY).attributes)
+        return UpdateResult(UpdateOutcome.UPDATED, "1.2.3", LATEST, "updated")
 
-    mock_ota.side_effect = _flash
+    mock_ota.update.side_effect = _update
     await setup_seen()
 
     await _install(hass)
 
     assert mid_flash[ATTR_IN_PROGRESS] is True
     assert mid_flash[ATTR_UPDATE_PERCENTAGE] == 42
+
+
+async def test_an_update_that_did_not_take_reports_the_librarys_detail(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_ota: MagicMock,
+) -> None:
+    """A display left in its AppLoader is an error saying what to do next."""
+    detail = "The display waits in its AppLoader (advertising as 'OTA'): send the .gbl again."
+    mock_ota.update.return_value = UpdateResult(
+        UpdateOutcome.WAITING_IN_BOOTLOADER, "1.2.3", None, detail
+    )
+    await setup_seen()
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _install(hass)
+
+    assert err.value.translation_key == "firmware_update_failed"
+    assert err.value.translation_placeholders["detail"] == detail
+    assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
 @pytest.mark.parametrize(
@@ -331,7 +363,7 @@ async def test_install_failures_surface_as_errors(
     error: Exception,
 ) -> None:
     """A failed flash is reported rather than silently leaving progress stuck."""
-    mock_ota.side_effect = error
+    mock_ota.update.side_effect = error
     await setup_seen()
 
     with pytest.raises(HomeAssistantError, match="Firmware update failed"):
@@ -341,19 +373,36 @@ async def test_install_failures_surface_as_errors(
     assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
+async def test_a_display_already_in_its_apploader_is_flashed_directly(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_opendisplay_device: MagicMock,
+    mock_ota: MagicMock,
+) -> None:
+    """No app to connect to (an interrupted OTA): the .gbl goes straight to the AppLoader."""
+    await setup_seen()
+    mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("no app here")
+
+    await _install(hass)
+
+    mock_ota.update.assert_not_awaited()
+    mock_ota.flash.assert_awaited_once()
+    assert mock_ota.flash.await_args.args[1] == b"firmware"
+    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == LATEST
+
+
 async def test_install_auth_failure_starts_reauth(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     setup_seen: Callable[[], Awaitable[None]],
+    mock_opendisplay_device: MagicMock,
     mock_ota: MagicMock,
 ) -> None:
-    """A key rejected during the DFU trigger starts reauth.
-
-    That failure is an OpenDisplayError subclass, not an OTAError, so without
-    explicit handling it would escape without ever prompting.
-    """
-    mock_ota.side_effect = AuthenticationFailedError("bad key")
+    """A key rejected when connecting for the update starts reauth."""
     await setup_seen()
+    mock_opendisplay_device.__aenter__.side_effect = AuthenticationFailedError(
+        "bad key"
+    )
 
     with pytest.raises(HomeAssistantError) as err:
         await _install(hass)
@@ -384,4 +433,4 @@ async def test_install_refused_while_the_device_sleeps(
         await _install(hass)
 
     assert err.value.translation_key == "device_sleeping_ota"
-    mock_ota.assert_not_awaited()
+    mock_ota.update.assert_not_awaited()
