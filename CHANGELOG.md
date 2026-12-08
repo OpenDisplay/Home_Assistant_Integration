@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.1.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.0...4.1.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** py-opendisplay 8.10.2, which updates claimed nRF displays through a proxy ([a1bcbbb](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/a1bcbbb5da552479b26dfb2dd216247cda8be30b)), closes [#196](https://github.com/OpenDisplay/Home_Assistant_Integration/issues/196)
+* stop reading a display's config before every upload ([ac32812](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ac3281252ced2f10902cca826e70fe58fa207d36)), closes [#206](https://github.com/OpenDisplay/Home_Assistant_Integration/issues/206)
+
 ## [4.1.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.1...4.1.0) (2026-12-07)
 
 
