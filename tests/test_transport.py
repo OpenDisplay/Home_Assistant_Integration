@@ -339,3 +339,43 @@ async def test_the_key_reaches_connect(
 
     assert calls[0]["encryption_key"] == b"\x01" * 16
     assert isinstance(calls[0]["key_store"], EntryKeyStore)
+
+
+# -- the config kept from setup (issue #206) ---------------------------------
+
+
+async def _connect_kwargs(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> dict[str, Any]:
+    calls: list[dict[str, Any]] = []
+
+    def _factory(**kwargs):
+        calls.append(kwargs)
+        return _async_ctx(MagicMock())
+
+    with connects_via(_factory):
+        await async_run_with_fallback(
+            hass, entry, AsyncMock(), encryption_key=None, ble_unavailable=RuntimeError
+        )
+    assert len(calls) == 1
+    return calls[0]
+
+
+async def test_the_config_from_setup_is_handed_to_connect(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A config read is a burst a proxy can lose chunks of; the kept one is reused."""
+    kwargs = await _connect_kwargs(hass, entry)
+
+    assert kwargs["config"] is entry.runtime_data.device_config
+
+
+async def test_a_pending_resync_reads_the_config_again(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """After a reboot (or a wake) the device may have changed: no kept config then."""
+    entry.runtime_data.config_resync_pending = True
+
+    kwargs = await _connect_kwargs(hass, entry)
+
+    assert kwargs["config"] is None

@@ -46,6 +46,8 @@ from .const import (
 from .keystore import EntryKeyStore
 
 if TYPE_CHECKING:
+    from opendisplay.models.config import GlobalConfig
+
     from . import OpenDisplayConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,6 +162,7 @@ async def _connect_and_run(
     encryption_key: bytes | None,
     key_store: EntryKeyStore,
     connect_deadline: float | None,
+    known_config: GlobalConfig | None,
     **addressing: Any,
 ) -> None:
     """Connect with ``opendisplay.connect()`` and run ``action`` on the device.
@@ -167,6 +170,7 @@ async def _connect_and_run(
     ``connect_deadline`` bounds only entering the connection (link, firmware
     version, identity, security, config), not ``action``. A breach is raised as
     ``BLETimeoutError`` so callers treat it like any other connect timeout.
+    ``known_config`` is handed to ``connect()`` so it is not read again.
     """
     async with contextlib.AsyncExitStack() as stack:
         deadline = asyncio.timeout(connect_deadline)
@@ -176,6 +180,7 @@ async def _connect_and_run(
                     connect(
                         encryption_key=encryption_key,
                         key_store=key_store,
+                        config=known_config,
                         **addressing,
                     )
                 )
@@ -186,6 +191,22 @@ async def _connect_and_run(
                 f"Connecting took longer than {connect_deadline:.0f}s"
             ) from err
         await action(device.legacy)
+
+
+def _known_config(entry: OpenDisplayConfigEntry) -> GlobalConfig | None:
+    """Return the config setup or the last resync read, unless the device may have changed.
+
+    Reading the config on every connection is a long burst of notifications that a
+    Bluetooth proxy can lose (issue #206). The device raises its advertised reboot
+    flag after a reboot and, on most firmware, after a config change. That reloads
+    the entry, whose setup reads the config again, or on a sleepy tag marks a resync
+    pending, which reads it on the next wake. The library also reads it when the
+    displays the device reports no longer match.
+    """
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None or runtime.config_resync_pending:
+        return None
+    return runtime.device_config
 
 
 async def async_run_with_fallback(
@@ -215,6 +236,7 @@ async def async_run_with_fallback(
     assert address is not None
     resolved = resolve_transport(entry)
     key_store = EntryKeyStore(hass, entry)
+    known_config = _known_config(entry)
 
     if resolved.use_wifi:
         try:
@@ -223,6 +245,7 @@ async def async_run_with_fallback(
                 encryption_key,
                 key_store,
                 connect_deadline,
+                known_config,
                 host=resolved.host,
                 port=resolved.port,
                 tls=resolved.tls,
@@ -248,6 +271,7 @@ async def async_run_with_fallback(
         encryption_key,
         key_store,
         connect_deadline,
+        known_config,
         address=address,
         ble_device=ble_device,
     )
