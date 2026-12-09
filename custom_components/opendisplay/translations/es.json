@@ -87,6 +87,14 @@
         "name": "Contenido de la pantalla"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Modo de pantalla",
+        "state": {
+          "default": "Predeterminado"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Voltaje de batería"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "El dispositivo está en reposo y no puede actualizarse ahora. Despertarlo (presionar su botón o esperar su próxima conexión programada) y comenzar la actualización de nuevo."
+    },
+    "drive_mode_changed": {
+      "message": "El dispositivo ya no declara el modo de conducción {drive_mode} como cuando se preparó la imagen. Recargar el dispositivo y volver a intentar."
+    },
+    "drive_mode_substituted": {
+      "message": "El dispositivo no dibujó en modo de conducción {drive_mode}: a {temperature} está fuera del rango de temperatura del modo. No se envió nada."
+    },
+    "drive_mode_unencodable": {
+      "message": "No se puede preparar la imagen para el modo de conducción {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "La opción {option} no se puede usar con el modo de conducción {drive_mode}, que no la aplica. Dejar vacío o usar el modo de conducción predeterminado."
     },
     "firmware_other_major": {
       "message": "El firmware {version} es una nueva versión mayor. Actualizar a esta versión requiere pasos que Home Assistant no puede realizar, por lo que debe instalarse fuera de Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Error al conectar con el dispositivo OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "El dispositivo no tiene un modo de conducción llamado {drive_mode}. Disponibles: {available}."
     },
     "upload_error": {
       "message": "Error al subir a la pantalla: {error}"
@@ -399,6 +422,10 @@
           "description": "Algoritmo de tramado para la conversión de la paleta de colores.",
           "name": "Modo de tramado"
         },
+        "drive_mode": {
+          "description": "Nombre de un modo de conducción declarado en la configuración de la pantalla, por ejemplo colour16, solo para esta llamada. Dejar vacío para usar la configuración Modo de pantalla del dispositivo; predeterminado usa la actualización estándar. No se puede combinar con compresión de tonos ni tramado refinado.",
+          "name": "Modo de conducción"
+        },
         "dry-run": {
           "description": "Generar imagen sin subirla al dispositivo.",
           "name": "Simulación"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "Algoritmo de tramado para convertir la imagen a la paleta de colores del display.",
           "name": "Modo de tramado"
+        },
+        "drive_mode": {
+          "description": "Nombre de un modo de conducción declarado en la configuración de la pantalla, por ejemplo colour16, solo para esta llamada. Dejar vacío para usar la configuración Modo de pantalla del dispositivo; predeterminado usa la actualización estándar. No se puede combinar con compresión de tonos ni tramado refinado.",
+          "name": "Modo de conducción"
         },
         "fit_mode": {
           "description": "Cómo se ajusta la imagen a las dimensiones del display.",

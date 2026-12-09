@@ -87,6 +87,14 @@
         "name": "Anzeigeinhalt"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Anzeigemodus",
+        "state": {
+          "default": "Standard"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Batteriespannung"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Das Gerät schläft und kann derzeit nicht aktualisiert werden. Aufwecken (Taste drücken oder auf nächsten geplanten Check-in warten) und Update erneut starten."
+    },
+    "drive_mode_changed": {
+      "message": "Das Gerät gibt den Fahrmodus {drive_mode} nicht mehr an, wie es beim Vorbereiten des Bildes der Fall war. Gerät neu laden und erneut versuchen."
+    },
+    "drive_mode_substituted": {
+      "message": "Das Gerät hat im Fahrmodus {drive_mode} nicht gezeichnet: Bei {temperature} liegt es außerhalb des Temperaturbereichs dieses Modus. Es wurde nichts gesendet."
+    },
+    "drive_mode_unencodable": {
+      "message": "Das Bild kann für den Fahrmodus {drive_mode} nicht vorbereitet werden: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "Die Option {option} kann mit dem Fahrmodus {drive_mode} nicht verwendet werden, da dieser sie nicht anwendet. Leer lassen oder den Standard-Fahrmodus verwenden."
     },
     "firmware_other_major": {
       "message": "Firmware {version} ist eine neue Hauptversion. Das Aktualisieren erfordert Schritte, die Home Assistant nicht für dich ausführen kann, daher außerhalb von Home Assistant installieren."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Verbindung zum OpenDisplay-Gerät fehlgeschlagen: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Das Gerät hat keinen Fahrmodus namens {drive_mode}. Verfügbar: {available}."
     },
     "upload_error": {
       "message": "Hochladen auf das Display fehlgeschlagen: {error}"
@@ -399,6 +422,10 @@
           "description": "Dithering-Algorithmus für die Farbpalettenkonvertierung.",
           "name": "Dithering-Modus"
         },
+        "drive_mode": {
+          "description": "Name eines Fahrmodus, den die Konfiguration des Displays angibt, z. B. colour16, nur für diesen Aufruf. Leer lassen, um die Anzeigeeinstellung des Geräts zu verwenden; Standard verwendet die normale Aktualisierung. Kann nicht mit Tonkompression oder verfeinertem Dithering kombiniert werden.",
+          "name": "Fahrmodus"
+        },
         "dry-run": {
           "description": "Bild erzeugen, ohne es auf das Gerät hochzuladen.",
           "name": "Testlauf"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "Der Dithering-Algorithmus für die Umwandlung des Bildes in die Farbpalette des Displays.",
           "name": "Dithering-Modus"
+        },
+        "drive_mode": {
+          "description": "Name eines Fahrmodus, den die Konfiguration des Displays angibt, z. B. colour16, nur für diesen Aufruf. Leer lassen, um die Anzeigeeinstellung des Geräts zu verwenden; Standard verwendet die normale Aktualisierung. Kann nicht mit Tonkompression oder verfeinertem Dithering kombiniert werden.",
+          "name": "Fahrmodus"
         },
         "fit_mode": {
           "description": "Wie das Bild an die Display-Abmessungen angepasst wird.",

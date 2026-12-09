@@ -87,6 +87,14 @@
         "name": "Display-inhoud"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Weergavemodus",
+        "state": {
+          "default": "Standaard"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Batterijspanning"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Het apparaat slaapt en kan nu niet worden bijgewerkt. Wek het (druk op de knop of wacht op de volgende geplande check-in) en start de update opnieuw."
+    },
+    "drive_mode_changed": {
+      "message": "Het apparaat geeft de rijmodus {drive_mode} niet langer aan zoals bij het voorbereiden van de afbeelding. Het apparaat opnieuw laden en opnieuw proberen."
+    },
+    "drive_mode_substituted": {
+      "message": "Het apparaat tekende niet in rijmodus {drive_mode}: bij {temperature} ligt het buiten het temperatuurbereik van de modus. Er is niets verzonden."
+    },
+    "drive_mode_unencodable": {
+      "message": "De afbeelding kan niet worden voorbereid voor rijmodus {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "De optie {option} kan niet worden gebruikt met rijmodus {drive_mode}, die deze niet toepast. Laat leeg of gebruik de standaard rijmodus."
     },
     "firmware_other_major": {
       "message": "Firmware {version} is een nieuwe grote versie. Overschakelen vereist stappen die Home Assistant niet voor je kan uitvoeren, installeer deze daarom buiten Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Verbinding met het OpenDisplay-apparaat mislukt: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Het apparaat heeft geen rijmodus met de naam {drive_mode}. Beschikbaar: {available}."
     },
     "upload_error": {
       "message": "Uploaden naar het display mislukt: {error}"
@@ -399,6 +422,10 @@
           "description": "Dithering-algoritme voor kleurpaletconversie.",
           "name": "Dither-modus"
         },
+        "drive_mode": {
+          "description": "Naam van een rijmodus die in de configuratie van het display wordt aangegeven, bijvoorbeeld colour16, alleen voor deze oproep. Leeg laten om de instelling Weergavemodus van het apparaat te gebruiken; standaard gebruikt de standaardverversing. Kan niet worden gecombineerd met tooncompressie of verfijnde dithering.",
+          "name": "Rijmodus"
+        },
         "dry-run": {
           "description": "Afbeelding genereren zonder upload naar het apparaat.",
           "name": "Droge run"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "Het dithering-algoritme voor het converteren van de afbeelding naar het kleurenpalet van het display.",
           "name": "Dither-modus"
+        },
+        "drive_mode": {
+          "description": "Naam van een rijmodus die in de configuratie van het display wordt aangegeven, bijvoorbeeld colour16, alleen voor deze oproep. Leeg laten om de instelling Weergavemodus van het apparaat te gebruiken; standaard gebruikt de standaardverversing. Kan niet worden gecombineerd met tooncompressie of verfijnde dithering.",
+          "name": "Rijmodus"
         },
         "fit_mode": {
           "description": "Hoe de afbeelding wordt aangepast aan de afmetingen van het display.",

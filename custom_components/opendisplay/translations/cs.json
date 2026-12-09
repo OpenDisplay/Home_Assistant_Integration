@@ -87,6 +87,14 @@
         "name": "Obsah displeje"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Režim zobrazení",
+        "state": {
+          "default": "Výchozí"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Napětí baterie"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Zařízení je v režimu spánku a nelze jej nyní aktualizovat. Probudit (stisknout tlačítko nebo počkat na další plánovanou kontrolu) a znovu spustit aktualizaci."
+    },
+    "drive_mode_changed": {
+      "message": "Zařízení již neoznamuje režim jízdy {drive_mode}, jak to dělalo při přípravě obrazu. Znovu načíst zařízení a zkusit to znovu."
+    },
+    "drive_mode_substituted": {
+      "message": "Zařízení nevykreslilo v režimu jízdy {drive_mode}: při {temperature} je mimo teplotní rozsah režimu. Nic nebylo odesláno."
+    },
+    "drive_mode_unencodable": {
+      "message": "Obrázek nelze připravit pro režim jízdy {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "Volba {option} nelze použít s režimem jízdy {drive_mode}, který ji nepoužívá. Nechat prázdné nebo použít výchozí režim jízdy."
     },
     "firmware_other_major": {
       "message": "Firmware {version} je nová hlavní verze. Přechod na ni vyžaduje kroky, které Home Assistant nemůže provést, proto ji nainstalujte mimo Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Nepodařilo se připojit k zařízení OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Zařízení nemá režim jízdy pojmenovaný {drive_mode}. Dostupné: {available}."
     },
     "upload_error": {
       "message": "Nepodařilo se nahrát na displej: {error}"
@@ -399,6 +422,10 @@
           "description": "Algoritmus ditheringu pro převod barevné palety.",
           "name": "Režim ditheringu"
         },
+        "drive_mode": {
+          "description": "Název režimu jízdy deklarovaného konfigurací displeje, například colour16, pouze pro tento volání. Nechat prázdné pro použití nastavení režimu zobrazení zařízení; výchozí používá standardní obnovu. Nelze kombinovat s kompresí tónů nebo jemným ditheringem.",
+          "name": "Režim jízdy"
+        },
         "dry-run": {
           "description": "Vygenerovat obrázek bez nahrání do zařízení.",
           "name": "Zkušební běh"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "Algoritmus ditheringu pro převod obrázku na barevnou paletu displeje.",
           "name": "Režim ditheringu"
+        },
+        "drive_mode": {
+          "description": "Název režimu jízdy deklarovaného konfigurací displeje, například colour16, pouze pro tento volání. Nechat prázdné pro použití nastavení režimu zobrazení zařízení; výchozí používá standardní obnovu. Nelze kombinovat s kompresí tónů nebo jemným ditheringem.",
+          "name": "Režim jízdy"
         },
         "fit_mode": {
           "description": "Způsob přizpůsobení obrázku rozměrům displeje.",

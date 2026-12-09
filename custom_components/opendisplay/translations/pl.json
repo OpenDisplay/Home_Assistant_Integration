@@ -87,6 +87,14 @@
         "name": "Zawartość wyświetlacza"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Tryb wyświetlania",
+        "state": {
+          "default": "Domyślny"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Napięcie baterii"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Urządzenie jest uśpione i nie można go teraz zaktualizować. Obudź je (naciśnij przycisk lub poczekaj na kolejne zaplanowane sprawdzenie) i rozpocznij aktualizację ponownie."
+    },
+    "drive_mode_changed": {
+      "message": "Urządzenie nie deklaruje już trybu jazdy {drive_mode}, jak to miało miejsce podczas przygotowywania obrazu. Przeładuj urządzenie i spróbuj ponownie."
+    },
+    "drive_mode_substituted": {
+      "message": "Urządzenie nie wyświetliło w trybie jazdy {drive_mode}: przy temperaturze {temperature} jest poza zakresem temperatur tego trybu. Nic nie zostało wysłane."
+    },
+    "drive_mode_unencodable": {
+      "message": "Nie można przygotować obrazu dla trybu jazdy {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "Opcja {option} nie może być używana z trybem jazdy {drive_mode}, który jej nie stosuje. Pozostaw puste lub użyj domyślnego trybu jazdy."
     },
     "firmware_other_major": {
       "message": "Firmware {version} to nowa główna wersja. Aktualizacja wymaga działań, których Home Assistant nie może wykonać, więc zainstaluj ją poza Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Nie udało się połączyć z urządzeniem OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Urządzenie nie ma trybu jazdy o nazwie {drive_mode}. Dostępne: {available}."
     },
     "upload_error": {
       "message": "Nie udało się przesłać na wyświetlacz: {error}"
@@ -399,6 +422,10 @@
           "description": "Algorytm ditheringu do konwersji palety kolorów.",
           "name": "Tryb ditheringu"
         },
+        "drive_mode": {
+          "description": "Nazwa trybu jazdy zadeklarowanego w konfiguracji wyświetlacza, na przykład colour16, tylko dla tego wywołania. Pozostaw puste, aby użyć ustawienia Trybu wyświetlania urządzenia; domyślnie używa standardowego odświeżania. Nie można łączyć z kompresją tonów ani zaawansowanym ditheringiem.",
+          "name": "Tryb jazdy"
+        },
         "dry-run": {
           "description": "Generuj obraz bez przesyłania do urządzenia.",
           "name": "Symulacja"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "Algorytm ditheringu do konwersji obrazu na paletę kolorów wyświetlacza.",
           "name": "Tryb ditheringu"
+        },
+        "drive_mode": {
+          "description": "Nazwa trybu jazdy zadeklarowanego w konfiguracji wyświetlacza, na przykład colour16, tylko dla tego wywołania. Pozostaw puste, aby użyć ustawienia Trybu wyświetlania urządzenia; domyślnie używa standardowego odświeżania. Nie można łączyć z kompresją tonów ani zaawansowanym ditheringiem.",
+          "name": "Tryb jazdy"
         },
         "fit_mode": {
           "description": "Sposób dopasowania obrazu do wymiarów wyświetlacza.",

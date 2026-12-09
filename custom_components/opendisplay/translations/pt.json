@@ -87,6 +87,14 @@
         "name": "Conteúdo do ecrã"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Modo de visualização",
+        "state": {
+          "default": "Predefinido"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Voltagem da bateria"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "O dispositivo está em modo de repouso e não pode ser atualizado agora. Acordar (pressionar o botão ou aguardar a próxima verificação agendada) e iniciar a atualização novamente."
+    },
+    "drive_mode_changed": {
+      "message": "O dispositivo já não declara o modo de condução {drive_mode} como fazia quando a imagem foi preparada. Recarregar o dispositivo e tentar novamente."
+    },
+    "drive_mode_substituted": {
+      "message": "O dispositivo não desenhou no modo de condução {drive_mode}: a {temperature} está fora do intervalo de temperatura do modo. Nada foi enviado."
+    },
+    "drive_mode_unencodable": {
+      "message": "A imagem não pode ser preparada para o modo de condução {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "A opção {option} não pode ser usada com o modo de condução {drive_mode}, que não a aplica. Deixar vazio ou usar o modo de condução predefinido."
     },
     "firmware_other_major": {
       "message": "O firmware {version} é uma nova versão principal. Atualizar para esta versão requer passos que o Home Assistant não pode executar, pelo que deve instalar fora do Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Falha ao ligar ao dispositivo OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "O dispositivo não tem um modo de condução chamado {drive_mode}. Disponíveis: {available}."
     },
     "upload_error": {
       "message": "Falha ao carregar para o ecrã: {error}"
@@ -399,6 +422,10 @@
           "description": "Algoritmo de dithering para conversão da paleta de cores.",
           "name": "Modo de dithering"
         },
+        "drive_mode": {
+          "description": "Nome de um modo de condução declarado na configuração do ecrã, por exemplo colour16, apenas para esta chamada. Deixar vazio para usar a definição Modo de visualização do dispositivo; predefinido usa a atualização padrão. Não pode ser combinado com compressão de tons ou dithering refinado.",
+          "name": "Modo de condução"
+        },
         "dry-run": {
           "description": "Gerar imagem sem carregar para o dispositivo.",
           "name": "Execução simulada"
@@ -466,6 +493,10 @@
         "dither_mode": {
           "description": "O algoritmo de dithering a usar para converter a imagem para a paleta de cores do ecrã.",
           "name": "Modo de dithering"
+        },
+        "drive_mode": {
+          "description": "Nome de um modo de condução declarado na configuração do ecrã, por exemplo colour16, apenas para esta chamada. Deixar vazio para usar a definição Modo de visualização do dispositivo; predefinido usa a atualização padrão. Não pode ser combinado com compressão de tons ou dithering refinado.",
+          "name": "Modo de condução"
         },
         "fit_mode": {
           "description": "Como a imagem é ajustada às dimensões do ecrã.",
