@@ -140,6 +140,14 @@
       "out": "99187c3ed5a1",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "9be8cb59b1bb",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "79ad780f8817",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "1035f4b7fc64",
       "src": "39d6c91b57ce"
@@ -179,6 +187,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "2aab933151b7",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "52858450fdd7",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "5b8ab1aa7daf",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "f728c73ce00d",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "b5abc3455f90",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "e4ebe7780215",
@@ -259,6 +283,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "55e50ef57968",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "e4dd66c612e1",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "946a74a36d9a",
@@ -477,16 +505,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "c4c224c6bbe6",
-      "src": "cd1bc75ca60c"
+      "out": "9a21dd0780b5",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "e2ebfffce3d1",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "6aeaecc3adfe",
-      "src": "cb6f32d9ee60"
+      "out": "0293993de77b",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "18e0c4322b87",
@@ -668,6 +696,14 @@
       "out": "0fa65914f534",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "d362dba32143",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "b7343e2824a4",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "0913d7609357",
       "src": "54f5f06db00c"
@@ -692,6 +728,14 @@
       "out": "cec8c2eed133",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "b9eaf495cc94",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "3fecc95ef30b",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "aec55315bee1",
       "src": "d87a3d5c4d06"
@@ -707,6 +751,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "a607297da2aa",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "1e0852c93294",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "3c76cba0ab5f",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "e258d0bbfad9",
@@ -795,6 +847,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "0fa65914f534",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "d362dba32143",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "b7343e2824a4",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "9db7c9fc40cd",
@@ -1042,6 +1102,14 @@
       "out": "c38ca3f0b649",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "784f61af07e7",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "ef6691545d2c",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "beeb8ebab924",
       "src": "39d6c91b57ce"
@@ -1081,6 +1149,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "5b60bade6dcc",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "986e576dc814",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "a55bda848287",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "6b78ab3d38ad",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "d97a8def5fdc",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "f39943eacab2",
@@ -1161,6 +1245,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "9d82175b2a78",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "e256921419a4",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "a0d49d0ede2c",
@@ -1379,16 +1467,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "51ea736fee20",
-      "src": "cd1bc75ca60c"
+      "out": "be7db77acadd",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "668cbe316167",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "05b497e48d14",
-      "src": "cb6f32d9ee60"
+      "out": "03db1e52b971",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "68b6fcc1ea1b",
@@ -1570,6 +1658,14 @@
       "out": "ed8bce595a2d",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "14c22797d122",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1494bdbb46c0",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "3211c4927a10",
       "src": "54f5f06db00c"
@@ -1594,6 +1690,14 @@
       "out": "ccc72cfa3a65",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "623f0d60d166",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "1171b7a68066",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "0738ab314ced",
       "src": "d87a3d5c4d06"
@@ -1609,6 +1713,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "212c09d28b0c",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "e4a00478307b",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "91bc0fc58b48",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "8d49c980745b",
@@ -1697,6 +1809,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "ed8bce595a2d",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "14c22797d122",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1494bdbb46c0",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "43bfe09eec5c",
@@ -1944,6 +2064,14 @@
       "out": "72294391b47e",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "c5c0fa27017a",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "13bd6e86a139",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "3c077f56f37d",
       "src": "39d6c91b57ce"
@@ -1983,6 +2111,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "7e66b9304d9a",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "21b28f7455ed",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "400a368f625d",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "307649a5751c",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "36b1448f1a53",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "792896b30fc9",
@@ -2063,6 +2207,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "27a498ee0cdb",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "9f98dfba6680",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "d063ac6d2b60",
@@ -2281,16 +2429,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "55829e4c8ec4",
-      "src": "cd1bc75ca60c"
+      "out": "9dba1a193402",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "d5a804455b33",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "48ab03deb92d",
-      "src": "cb6f32d9ee60"
+      "out": "399db156f09f",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "e1867c7f9bb3",
@@ -2472,6 +2620,14 @@
       "out": "4c79b79008bf",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "2c8f196c3dc6",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "8c23ecd28f6b",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "71e228b60201",
       "src": "54f5f06db00c"
@@ -2496,6 +2652,14 @@
       "out": "197c7a8551b9",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "d5a57dc58d9d",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "ae8b00406c9d",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "1c236fb206cb",
       "src": "d87a3d5c4d06"
@@ -2511,6 +2675,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "f56c9e94479b",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "c34d62f675b5",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "b3c4094e9866",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "9d9d1493716c",
@@ -2599,6 +2771,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "4c79b79008bf",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "2c8f196c3dc6",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "8c23ecd28f6b",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "4bcb27af868d",
@@ -2846,6 +3026,14 @@
       "out": "3011d34c82c6",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "e8ee9c2c70af",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "291b4fc834dc",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "72df7d138a1b",
       "src": "39d6c91b57ce"
@@ -2885,6 +3073,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "05d2ec6a3e74",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "52dd801b4389",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "b459bc7af9ec",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "9a21573ca029",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "b8170aabbe48",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "b5c064556064",
@@ -2965,6 +3169,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "c2d024c8e864",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "3d8c63db9eac",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "e9e642fc50a4",
@@ -3183,16 +3391,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "03a889f7b901",
-      "src": "cd1bc75ca60c"
+      "out": "ad9c7816754d",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "71d0bad42af1",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "bae0d31c38b6",
-      "src": "cb6f32d9ee60"
+      "out": "fe84801a5727",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "12a58326f853",
@@ -3374,6 +3582,14 @@
       "out": "a67ee5312f9c",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "0b530d577f37",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "7a830e33078a",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "fc718f2dda27",
       "src": "54f5f06db00c"
@@ -3398,6 +3614,14 @@
       "out": "75718dabda35",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "6f2d9dd04bc5",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "15599c60c0f3",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "e42d5844b694",
       "src": "d87a3d5c4d06"
@@ -3413,6 +3637,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "57b5e2fc1bba",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "50fc66a023c2",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "1892e8e53daf",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "09b119dee48e",
@@ -3501,6 +3733,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "a67ee5312f9c",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "0b530d577f37",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "7a830e33078a",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "0ed34722a3e7",
@@ -3748,6 +3988,14 @@
       "out": "f00e690fcbf0",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "6df41e222567",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "7315f406dbc3",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "0226d3e1afe4",
       "src": "39d6c91b57ce"
@@ -3787,6 +4035,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "c945b1b2513e",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "18bdff2d0f4b",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "d708aad00a16",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "0cfdd978eab9",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "4453d3c91384",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "4edb28d7b2b5",
@@ -3867,6 +4131,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "cac0e73eaa21",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "e00232bac6bf",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "431a9f4a0b8f",
@@ -4085,16 +4353,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "3e7bfddf5f06",
-      "src": "cd1bc75ca60c"
+      "out": "19f38a3a5977",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "902f1527bb48",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "d48d4267070f",
-      "src": "cb6f32d9ee60"
+      "out": "95bd6cad9f8a",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "b8cff750b1c0",
@@ -4276,6 +4544,14 @@
       "out": "ee0d16496c32",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "51ead4c6135e",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "fc090c0b1421",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "9a21234b3de9",
       "src": "54f5f06db00c"
@@ -4300,6 +4576,14 @@
       "out": "99733344956d",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "10c8921c4a6a",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "4741b0e1249a",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "fe3f2e6c5276",
       "src": "d87a3d5c4d06"
@@ -4315,6 +4599,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "62b6f5179077",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "324e660603c8",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "e160156644d3",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "b9f06b92149e",
@@ -4403,6 +4695,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "ee0d16496c32",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "51ead4c6135e",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "fc090c0b1421",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "72e5ba8df574",
@@ -4650,6 +4950,14 @@
       "out": "57803eaaea84",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "e533f32f1360",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "ee5c2e8c51cf",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "356d1e3e9340",
       "src": "39d6c91b57ce"
@@ -4689,6 +4997,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "9b4f8a1e1050",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "700a21e76296",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "acb771edd36d",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "95bd4529cb06",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "5dedb872f6df",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "0b0dce7b44c9",
@@ -4769,6 +5093,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "168f922d24d9",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "2defe6105fec",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "a760962cc17d",
@@ -4987,16 +5315,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "8e62f9b72f37",
-      "src": "cd1bc75ca60c"
+      "out": "60343ea2fd56",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "c8d7586e9596",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "28464fa6bfbc",
-      "src": "cb6f32d9ee60"
+      "out": "2e1f895d6e02",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "b3d5bc3dee52",
@@ -5178,6 +5506,14 @@
       "out": "65e62f3eabaf",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "210cdea61f10",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "4186d67736a5",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "30bd2c82753a",
       "src": "54f5f06db00c"
@@ -5202,6 +5538,14 @@
       "out": "99733344956d",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "e227624e2379",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "c6a3b33b8e57",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "0bc3dd0c97cd",
       "src": "d87a3d5c4d06"
@@ -5217,6 +5561,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "54cde2c5d0dc",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "be1da69c7536",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "da7fa5a3a2c3",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "983cc0c2b23d",
@@ -5305,6 +5657,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "65e62f3eabaf",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "210cdea61f10",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "4186d67736a5",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "ae8000aba281",
@@ -5552,6 +5912,14 @@
       "out": "1fbb4876113e",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "55ac574181da",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "5161fc43f6c5",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "b0054cb59b34",
       "src": "39d6c91b57ce"
@@ -5591,6 +5959,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "0192d49a67dd",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "393e8a745529",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "c6c37b6de1c6",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "ef525bd050e9",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "fb22b9a2d0b8",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "07aa5fc21af4",
@@ -5671,6 +6055,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "7c384e28b60a",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "25f8e1ba3a44",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "781b6268b30d",
@@ -5889,16 +6277,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "a064bb175973",
-      "src": "cd1bc75ca60c"
+      "out": "0c789a912b72",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "119496feb778",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "bba7ec3ef15e",
-      "src": "cb6f32d9ee60"
+      "out": "ec4613d3ca9f",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "4c4e8557c086",
@@ -6080,6 +6468,14 @@
       "out": "22762d93021c",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "dc6de442a3e6",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "6de0cdc55a03",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "d2603aa6f73a",
       "src": "54f5f06db00c"
@@ -6104,6 +6500,14 @@
       "out": "79cfa503bcf0",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "116c673c6bb6",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "b6fb1572bfda",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "d4752cef1b7b",
       "src": "d87a3d5c4d06"
@@ -6119,6 +6523,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "01f2743fbfe3",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "24852dd649f2",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "b7d38cae6a27",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "e3bfe60f32f2",
@@ -6207,6 +6619,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "22762d93021c",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "dc6de442a3e6",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "6de0cdc55a03",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "56bc2cec177d",
@@ -6454,6 +6874,14 @@
       "out": "379eeded820c",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "af738ae4bb79",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "f0b753a15719",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "9558199749f3",
       "src": "39d6c91b57ce"
@@ -6493,6 +6921,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "55a286024f3c",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "4d2567b53de2",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "9ada558861ff",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "7e8f81b7132a",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "7c4e1905c948",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "077f29f6b30c",
@@ -6573,6 +7017,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "8a5d15313b15",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "dfbf3e5dbb0f",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "34ab7a45dc33",
@@ -6791,16 +7239,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "c8b37eb09106",
-      "src": "cd1bc75ca60c"
+      "out": "16181281a336",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "6cecb49a79df",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "4ecf73668d9c",
-      "src": "cb6f32d9ee60"
+      "out": "3db957bf7da2",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "4ccef85f69f6",
@@ -6982,6 +7430,14 @@
       "out": "576d270bd2f5",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "c86d65360cbf",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1ec2ccc27ebc",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "bc1be1e1422a",
       "src": "54f5f06db00c"
@@ -7006,6 +7462,14 @@
       "out": "fb1bf1494983",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "ea7faea2230d",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "1b737f02bdf1",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "47214ef9413c",
       "src": "d87a3d5c4d06"
@@ -7021,6 +7485,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "ae0506abfa72",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "b5ab00384a82",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "c0a153bdc251",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "9c4313360381",
@@ -7109,6 +7581,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "576d270bd2f5",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "c86d65360cbf",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1ec2ccc27ebc",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "f789820e1b04",
@@ -7356,6 +7836,14 @@
       "out": "5711fb229b61",
       "src": "047c6db3382a"
     },
+    "entity\u0000select\u0000drive_mode\u0000name": {
+      "out": "401a745663bd",
+      "src": "8e84f008a644"
+    },
+    "entity\u0000select\u0000drive_mode\u0000state\u0000default": {
+      "out": "0758c00e6ea0",
+      "src": "21b111cbfe6e"
+    },
     "entity\u0000sensor\u0000battery_voltage\u0000name": {
       "out": "9558199749f3",
       "src": "39d6c91b57ce"
@@ -7395,6 +7883,22 @@
     "exceptions\u0000device_sleeping_ota\u0000message": {
       "out": "b0d5ab4a0e7e",
       "src": "430e3a1baa6a"
+    },
+    "exceptions\u0000drive_mode_changed\u0000message": {
+      "out": "1d04159dbd18",
+      "src": "cd018f1ac049"
+    },
+    "exceptions\u0000drive_mode_substituted\u0000message": {
+      "out": "7e0fbbd51d6e",
+      "src": "f2cbf2578a8a"
+    },
+    "exceptions\u0000drive_mode_unencodable\u0000message": {
+      "out": "7e8f81b7132a",
+      "src": "0326833ea0b0"
+    },
+    "exceptions\u0000drive_mode_unsupported_option\u0000message": {
+      "out": "a611e2e0f79a",
+      "src": "e39f8e009625"
     },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "e9ce8440a258",
@@ -7475,6 +7979,10 @@
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "4e2275bf5f39",
       "src": "7cd20d347119"
+    },
+    "exceptions\u0000unknown_drive_mode\u0000message": {
+      "out": "b4deb2319830",
+      "src": "f461cead8f38"
     },
     "exceptions\u0000upload_error\u0000message": {
       "out": "1462256b83ef",
@@ -7693,16 +8201,16 @@
       "src": "6ba0bdeccb42"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000description": {
-      "out": "c8b37eb09106",
-      "src": "cd1bc75ca60c"
+      "out": "16181281a336",
+      "src": "52b2c6d69722"
     },
     "services\u0000activate_buzzer\u0000fields\u0000duration_ms\u0000name": {
       "out": "6cecb49a79df",
       "src": "4fc52a3c4c55"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000description": {
-      "out": "bb7fece96e22",
-      "src": "cb6f32d9ee60"
+      "out": "2938ebad0a9a",
+      "src": "66626a156324"
     },
     "services\u0000activate_buzzer\u0000fields\u0000frequency_hz\u0000name": {
       "out": "4ccef85f69f6",
@@ -7884,6 +8392,14 @@
       "out": "576d270bd2f5",
       "src": "35fb13830002"
     },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000description": {
+      "out": "0a3991d27344",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000drawcustom\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1ec2ccc27ebc",
+      "src": "03b99a64bd24"
+    },
     "services\u0000drawcustom\u0000fields\u0000dry-run\u0000description": {
       "out": "9c323228c60d",
       "src": "54f5f06db00c"
@@ -7908,6 +8424,14 @@
       "out": "5fc119964393",
       "src": "99733344956d"
     },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000description": {
+      "out": "ed7e94f2065d",
+      "src": "2686be5580d7"
+    },
+    "services\u0000drawcustom\u0000fields\u0000refine_dithering\u0000name": {
+      "out": "1b737f02bdf1",
+      "src": "82240fa39ccb"
+    },
     "services\u0000drawcustom\u0000fields\u0000refresh_type\u0000description": {
       "out": "710bea91a9c3",
       "src": "d87a3d5c4d06"
@@ -7923,6 +8447,14 @@
     "services\u0000drawcustom\u0000fields\u0000rotate\u0000name": {
       "out": "ae0506abfa72",
       "src": "57b5e2fc1bba"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000description": {
+      "out": "4861cd7e0deb",
+      "src": "4380114cfd8f"
+    },
+    "services\u0000drawcustom\u0000fields\u0000tone_compression\u0000name": {
+      "out": "c0a153bdc251",
+      "src": "ffaed65f03fa"
     },
     "services\u0000drawcustom\u0000name": {
       "out": "9c4313360381",
@@ -8011,6 +8543,14 @@
     "services\u0000upload_image\u0000fields\u0000dither_mode\u0000name": {
       "out": "576d270bd2f5",
       "src": "35fb13830002"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000description": {
+      "out": "0a3991d27344",
+      "src": "468a97ce8d8e"
+    },
+    "services\u0000upload_image\u0000fields\u0000drive_mode\u0000name": {
+      "out": "1ec2ccc27ebc",
+      "src": "03b99a64bd24"
     },
     "services\u0000upload_image\u0000fields\u0000fit_mode\u0000description": {
       "out": "2ee4880a2a81",

@@ -87,6 +87,14 @@
         "name": "Display-inhoud"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Weergavemodus",
+        "state": {
+          "default": "Standaard"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Batterijspanning"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Het apparaat slaapt en kan nu niet worden bijgewerkt. Wek het (druk op de knop of wacht op de volgende geplande check-in) en start de update opnieuw."
+    },
+    "drive_mode_changed": {
+      "message": "Het apparaat geeft de rijmodus {drive_mode} niet langer aan zoals toen de afbeelding werd voorbereid. Het apparaat opnieuw laden en opnieuw proberen."
+    },
+    "drive_mode_substituted": {
+      "message": "Het apparaat tekende niet in rijmodus {drive_mode}: bij {temperature} ligt het buiten het temperatuurbereik van de modus. Er is niets verzonden."
+    },
+    "drive_mode_unencodable": {
+      "message": "De afbeelding kan niet worden voorbereid voor rijmodus {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "De optie {option} kan niet worden gebruikt met rijmodus {drive_mode}, die deze niet toepast. Laat leeg of gebruik de standaard rijmodus."
     },
     "firmware_other_major": {
       "message": "Firmware {version} is een nieuwe grote versie. Overschakelen vereist stappen die Home Assistant niet voor je kan uitvoeren, installeer deze daarom buiten Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Verbinding met het OpenDisplay-apparaat mislukt: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Het apparaat heeft geen rijmodus met de naam {drive_mode}. Beschikbaar: {available}."
     },
     "upload_error": {
       "message": "Uploaden naar het display mislukt: {error}"
@@ -300,11 +323,11 @@
           "name": "Apparaat"
         },
         "duration_ms": {
-          "description": "Duur van de toon in milliseconden (5-1275).",
+          "description": "Toonduur in milliseconden (5-1275, in stappen van 5 ms).",
           "name": "Duur"
         },
         "frequency_hz": {
-          "description": "Toonfrequentie in Hz (0 = stilte). Wordt afgespeeld als de dichtstbijzijnde kwarttoon; frequenties buiten het bereik van de buzzer worden met octaven verschoven om te passen.",
+          "description": "Toonfrequentie in Hz (0 = stilte). Wordt afgespeeld als de dichtstbijzijnde kwarttoon; frequenties buiten het speelbare bereik van de buzzer (ongeveer 403 tot 11840 Hz) worden per octaaf verschoven om te passen.",
           "name": "Frequentie"
         },
         "instance": {
@@ -399,6 +422,10 @@
           "description": "Dithering-algoritme voor kleurpaletconversie.",
           "name": "Dither-modus"
         },
+        "drive_mode": {
+          "description": "Naam van een rijmodus die de configuratie van het display opgeeft, bijvoorbeeld colour16, alleen voor deze oproep. Leeg laten om de Display mode-instelling van het apparaat te gebruiken; standaard gebruikt de standaardverversing. Kan niet worden gecombineerd met tooncompressie of verfijnde dithering.",
+          "name": "Rijmodus"
+        },
         "dry-run": {
           "description": "Afbeelding genereren zonder upload naar het apparaat.",
           "name": "Droge run"
@@ -411,6 +438,10 @@
           "description": "Array van tekeningelementen.",
           "name": "Payload"
         },
+        "refine_dithering": {
+          "description": "Verfijnt de geditherde afbeelding voor hoe deze wordt waargenomen op normale kijkafstand, wat doorgaans kleuren en tonen getrouwer reproduceert. Duurt merkbaar langer dan gewone dithering.",
+          "name": "Dithering verfijnen"
+        },
         "refresh_type": {
           "description": "Weergave vernieuwingsmodus. Gedeeltelijke updates vernieuwen alleen het gewijzigde gebied zonder te flitsen; valt automatisch terug op volledige verversing indien niet mogelijk.",
           "name": "Vernieuwingsmodus"
@@ -418,6 +449,10 @@
         "rotate": {
           "description": "Draaiing met de klok mee in graden.",
           "name": "Rotatie"
+        },
+        "tone_compression": {
+          "description": "Sterkte van dynamische bereikcompressie. Leeg laten voor geen compressie.",
+          "name": "Tooncompressie"
         }
       },
       "name": "Aangepaste afbeelding tekenen"
@@ -466,6 +501,10 @@
         "dither_mode": {
           "description": "Het dithering-algoritme voor het converteren van de afbeelding naar het kleurenpalet van het display.",
           "name": "Dither-modus"
+        },
+        "drive_mode": {
+          "description": "Naam van een rijmodus die de configuratie van het display opgeeft, bijvoorbeeld colour16, alleen voor deze oproep. Leeg laten om de Display mode-instelling van het apparaat te gebruiken; standaard gebruikt de standaardverversing. Kan niet worden gecombineerd met tooncompressie of verfijnde dithering.",
+          "name": "Rijmodus"
         },
         "fit_mode": {
           "description": "Hoe de afbeelding wordt aangepast aan de afmetingen van het display.",
