@@ -265,10 +265,14 @@ def make_sht40_service_info(
     return make_v1_service_info(dynamic_data=bytes(dynamic))
 
 
-def make_sleepy_device_config() -> GlobalConfig:
+def make_sleepy_device_config(ic_type: int | None = None) -> GlobalConfig:
     """Return a GlobalConfig for a battery tag that deep-sleeps between wakes."""
     return GlobalConfig(
-        system=DEVICE_CONFIG.system,
+        system=(
+            DEVICE_CONFIG.system
+            if ic_type is None
+            else replace(DEVICE_CONFIG.system, ic_type=ic_type)
+        ),
         manufacturer=DEVICE_CONFIG.manufacturer,
         power=replace(
             DEVICE_CONFIG.power,

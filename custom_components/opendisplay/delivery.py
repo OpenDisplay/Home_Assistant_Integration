@@ -43,6 +43,7 @@ from opendisplay import (
     RefreshMode,
     Sec2KeyRequiredError,
 )
+from opendisplay.models.enums import ICType
 
 from .ble_lock import ble_connection
 from .const import (
@@ -72,6 +73,20 @@ DELIVERY_DEADLINE_S = 600.0
 # retry on every wake until ``queue_timeout`` hours later; instead it is dropped
 # with a ``content_expired`` event so the failure surfaces promptly.
 MAX_DELIVERY_ATTEMPTS = 5
+
+# Ceiling on the best-effort deep-sleep command sent after a delivery. The
+# library already treats a dropped link or a missing ACK as success and bounds
+# its own ACK read; this only stops a wedged write from eating into the
+# delivery deadline. Comfortably above py-opendisplay's ACK timeout.
+SLEEP_COMMAND_TIMEOUT_S = 15.0
+
+# MCUs whose firmware wakes from 0x0053 on its own timer. On Silabs EFR32BG22
+# the command enters EM4, which only a button press or NFC can leave, so a tag
+# told to sleep there would never wake for its next refresh. Nordic firmware
+# NACKs the command; it is excluded too rather than relied on to refuse.
+SLEEP_AFTER_DELIVERY_IC_TYPES = frozenset(
+    {ICType.ESP32_S3, ICType.ESP32_C3, ICType.ESP32_C6}
+)
 
 # Sentinel distinguishing "no key" (None) from "malformed key" during resolve.
 _KEY_INVALID = object()
@@ -329,15 +344,30 @@ class DeliveryManager:
             self._pause_for_auth(start_reauth=False)
             return
 
+        # Set once any invocation of ``_run`` has delivered something. Shared
+        # across the WiFi attempt and the BLE fallback, so a frame that landed
+        # over WiFi before a resync failed still counts when BLE finishes.
+        did_work = False
+
         async def _run(device: OpenDisplayDevice) -> None:
+            nonlocal did_work
             # Re-read pending state each invocation: if a WiFi attempt uploaded
             # then failed on resync, the BLE fallback re-runs this and must not
             # re-upload an already-delivered frame (``_drain_upload`` clears it).
             pending = self._pending_upload
             if pending is not None:
                 await self._drain_upload(device, pending)
+                did_work = True
             if self._pending_config_resync:
                 await self._drain_resync(device)
+                did_work = True
+            # Only after *all* queued work for this wake has run (upload and
+            # resync share the link), and only on the invocation that completes
+            # the drain: a WiFi attempt that raised above never reaches this, so
+            # the BLE fallback is the one that sends it. ``_sleep_now`` swallows
+            # every error, so it can never itself trigger the fallback.
+            if did_work and self._should_sleep_after_delivery():
+                await self._sleep_now(device)
 
         # Prefer WiFi when the entry has a fresh mDNS host; fall back to BLE on any
         # WiFi failure. All inside the per-MAC lock (MAC-keyed, transport-neutral).
@@ -367,7 +397,11 @@ class DeliveryManager:
         )
         if upload.cancel_deadline:
             upload.cancel_deadline()
-        self._pending_upload = None
+        # Only clear the slot if it still holds the frame just sent: a newer
+        # frame queued while this one was streaming (latest-wins) must survive
+        # to be delivered next, not be silently dropped here.
+        if self._pending_upload is upload:
+            self._pending_upload = None
         self._last_error = None
         # Bump the image entity's timestamp to when the frame actually landed.
         async_dispatcher_send(
@@ -410,6 +444,51 @@ class DeliveryManager:
         _LOGGER.debug("%s: config resync complete", self._address)
         if config_changed:  # the entities were built from the old config
             self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
+
+    def _should_sleep_after_delivery(self) -> bool:
+        """Return True if the device should be put back to sleep now.
+
+        Only for sleepy ESP32 devices with the option on, and only once nothing
+        is left to deliver: new content queued mid-drain (or a resync that could
+        not complete) is picked up by the next advertisement in this same wake
+        window instead of waiting a whole sleep cycle.
+
+        The IC check matters because ``is_sleepy`` alone is not enough: with
+        sleep mode forced on it is true even for a tag whose deep sleep is off,
+        and on a BG22 the command would leave it unable to wake on a timer
+        (see ``SLEEP_AFTER_DELIVERY_IC_TYPES``). It is read at call time, so a
+        config resync earlier in this drain is honoured.
+        """
+        ic_type = self._entry.runtime_data.device_config.system.ic_type
+        return (
+            self._profile.is_sleepy
+            and self._profile.sleep_after_delivery
+            and ic_type in SLEEP_AFTER_DELIVERY_IC_TYPES
+            and not self._has_pending_work()
+        )
+
+    async def _sleep_now(self, device: OpenDisplayDevice) -> None:
+        """Ask the device to deep-sleep now; best-effort, never raises.
+
+        Saves the rest of the firmware's post-activity wake window
+        (``sleep_timeout_ms``) on every wake that delivered something. The
+        delivery has already succeeded by the time this runs, so any failure
+        here -- a NACK (mains power / deep sleep disabled), an old firmware, a
+        timeout, the link dropping -- is logged and otherwise ignored; the
+        device then simply falls asleep on its own timer.
+        """
+        try:
+            async with asyncio.timeout(SLEEP_COMMAND_TIMEOUT_S):
+                await device.deep_sleep()
+        except Exception as err:  # best-effort: must never fail the delivery
+            _LOGGER.debug(
+                "%s: deep sleep after delivery not acknowledged (%s); the device "
+                "will sleep on its own timer",
+                self._address,
+                err,
+            )
+        else:
+            _LOGGER.debug("%s: sent deep sleep after delivery", self._address)
 
     # -- expiry -------------------------------------------------------------
 

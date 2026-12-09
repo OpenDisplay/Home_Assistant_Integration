@@ -76,6 +76,15 @@ SETUP_DEADLINE_S = 60.0  # entry-setup active connect (has sleepy-cache fallback
 CONF_PROBE_BEFORE_QUEUE = "probe_before_queue"
 DEFAULT_PROBE_BEFORE_QUEUE = True
 
+# Send the deep-sleep command (0x0053) as soon as queued work has been delivered
+# to a sleepy ESP32 device, instead of leaving it awake for the rest of its
+# post-activity window (sleep_timeout_ms, ~10 s by default). Other MCUs are
+# never sent it (see delivery.SLEEP_AFTER_DELIVERY_IC_TYPES). Best-effort: the
+# firmware rejects it on mains power or with deep sleep disabled, and a failure
+# never affects the delivery itself.
+CONF_SLEEP_AFTER_DELIVERY = "sleep_after_delivery"
+DEFAULT_SLEEP_AFTER_DELIVERY = True
+
 # Optional GitHub token for the firmware update checks. Anonymous GitHub API
 # calls share a 60 requests/hour budget per public IP; a token raises that to
 # 5,000/hour. A token set on any OpenDisplay entry is used for all of them.
