@@ -81,6 +81,11 @@ upload_image:
           default: false
           selector:
             boolean:
+        drive_mode:
+          required: false
+          example: "colour16"
+          selector:
+            text:
 
 activate_led:
   fields:
@@ -449,6 +454,11 @@ drawcustom:
       default: false
       selector:
         boolean:
+    drive_mode:
+      required: false
+      example: "colour16"
+      selector:
+        text:
     dry-run:
       name: Dry run
       description: Generate image without sending to device
