@@ -87,6 +87,14 @@
         "name": "Contenu de l’affichage"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Mode d'affichage",
+        "state": {
+          "default": "Par défaut"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Tension de la batterie"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "L’appareil est en veille et ne peut pas être mis à jour pour le moment. Le réveiller (appuyer sur son bouton ou attendre son prochain check-in programmé) et relancer la mise à jour."
+    },
+    "drive_mode_changed": {
+      "message": "L’appareil ne déclare plus le mode de conduite {drive_mode} comme lors de la préparation de l’image. Recharger l’appareil et réessayer."
+    },
+    "drive_mode_substituted": {
+      "message": "L'appareil n'a pas affiché en mode de conduite {drive_mode} : à {temperature} il est hors de la plage de température du mode. Rien n'a été envoyé."
+    },
+    "drive_mode_unencodable": {
+      "message": "L'image ne peut pas être préparée pour le mode de conduite {drive_mode} : {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "L'option {option} ne peut pas être utilisée avec le mode de conduite {drive_mode}, qui ne l'applique pas. Laisser vide ou utiliser le mode de conduite par défaut."
     },
     "firmware_other_major": {
       "message": "Le firmware {version} est une nouvelle version majeure. La mise à jour nécessite des étapes que Home Assistant ne peut pas effectuer, il faut donc l’installer en dehors de Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Échec de la connexion à l'appareil OpenDisplay : {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "L'appareil n'a pas de mode de conduite nommé {drive_mode}. Disponibles : {available}."
     },
     "upload_error": {
       "message": "Échec du téléversement vers l’affichage : {error}"
@@ -300,11 +323,11 @@
           "name": "Appareil"
         },
         "duration_ms": {
-          "description": "Durée du son en millisecondes (5-1275).",
+          "description": "Durée du ton en millisecondes (5-1275, par pas de 5 ms).",
           "name": "Durée"
         },
         "frequency_hz": {
-          "description": "Fréquence du son en Hz (0 = silence). Jouée comme la note la plus proche en quart de ton ; les fréquences hors de la plage jouable du buzzer sont transposées par octaves pour s’adapter.",
+          "description": "Fréquence du ton en Hz (0 = silence). Joué comme la note la plus proche en quart de ton ; les fréquences hors de la plage jouable du buzzer (environ 403 à 11840 Hz) sont transposées par octaves pour s'adapter.",
           "name": "Fréquence"
         },
         "instance": {
@@ -399,6 +422,10 @@
           "description": "Algorithme de tramage pour la conversion de la palette de couleurs.",
           "name": "Mode de tramage"
         },
+        "drive_mode": {
+          "description": "Nom d'un mode de conduite déclaré dans la configuration de l'affichage, par exemple colour16, pour cet appel uniquement. Laisser vide pour utiliser le réglage Mode d'affichage de l'appareil ; par défaut utilise le rafraîchissement standard. Ne peut pas être combiné avec la compression de ton ou le tramage affiné.",
+          "name": "Mode de conduite"
+        },
         "dry-run": {
           "description": "Générer l'image sans la télécharger sur l'appareil.",
           "name": "Exécution test"
@@ -411,6 +438,10 @@
           "description": "Tableau d'éléments de dessin.",
           "name": "Charge utile"
         },
+        "refine_dithering": {
+          "description": "Affine l'image tramée selon sa perception à une distance normale de visionnage, ce qui reproduit généralement les couleurs et tons plus fidèlement. Prend nettement plus de temps que le tramage simple.",
+          "name": "Affiner le tramage"
+        },
         "refresh_type": {
           "description": "Mode de rafraîchissement de l'affichage. Partiel met à jour uniquement la zone modifiée sans clignotement ; bascule automatiquement sur un rafraîchissement complet si nécessaire.",
           "name": "Type de rafraîchissement"
@@ -418,6 +449,10 @@
         "rotate": {
           "description": "Rotation horaire en degrés.",
           "name": "Rotation"
+        },
+        "tone_compression": {
+          "description": "Intensité de la compression de la plage dynamique. Laisser vide pour aucune compression.",
+          "name": "Compression de ton"
         }
       },
       "name": "Dessiner une image personnalisée"
@@ -466,6 +501,10 @@
         "dither_mode": {
           "description": "Algorithme de tramage utilisé pour convertir l'image à la palette de couleurs de l'affichage.",
           "name": "Mode de tramage"
+        },
+        "drive_mode": {
+          "description": "Nom d'un mode de conduite déclaré dans la configuration de l'affichage, par exemple colour16, pour cet appel uniquement. Laisser vide pour utiliser le réglage Mode d'affichage de l'appareil ; par défaut utilise le rafraîchissement standard. Ne peut pas être combiné avec la compression de ton ou le tramage affiné.",
+          "name": "Mode de conduite"
         },
         "fit_mode": {
           "description": "Mode d'ajustement de l'image aux dimensions de l'affichage.",

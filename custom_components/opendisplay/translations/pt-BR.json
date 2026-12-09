@@ -87,6 +87,14 @@
         "name": "Conteúdo do display"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Modo de exibição",
+        "state": {
+          "default": "Padrão"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Voltagem da bateria"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "O dispositivo está em modo de espera e não pode ser atualizado agora. Desperte-o (pressione seu botão ou aguarde a próxima verificação agendada) e inicie a atualização novamente."
+    },
+    "drive_mode_changed": {
+      "message": "O dispositivo não declara mais o modo de condução {drive_mode} como fazia quando a imagem foi preparada. Recarregue o dispositivo e tente novamente."
+    },
+    "drive_mode_substituted": {
+      "message": "O dispositivo não desenhou no modo de condução {drive_mode}: a {temperature} está fora da faixa de temperatura do modo. Nada foi enviado."
+    },
+    "drive_mode_unencodable": {
+      "message": "A imagem não pode ser preparada para o modo de condução {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "A opção {option} não pode ser usada com o modo de condução {drive_mode}, que não a aplica. Deixe vazio ou use o modo de condução padrão."
     },
     "firmware_other_major": {
       "message": "O firmware {version} é uma nova versão principal. Atualizar para ela exige procedimentos que o Home Assistant não pode realizar, então instale-a fora do Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Falha ao conectar ao dispositivo OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "O dispositivo não possui um modo de condução chamado {drive_mode}. Disponíveis: {available}."
     },
     "upload_error": {
       "message": "Falha ao enviar para o display: {error}"
@@ -300,11 +323,11 @@
           "name": "Dispositivo"
         },
         "duration_ms": {
-          "description": "Duração do tom em milissegundos (5-1275).",
+          "description": "Duração do tom em milissegundos (5-1275, em passos de 5 ms).",
           "name": "Duração"
         },
         "frequency_hz": {
-          "description": "Frequência do tom em Hz (0 = silêncio). Reproduzido como a nota mais próxima em quartas de tom; frequências fora da faixa tocável do buzzer são ajustadas por oitavas para se encaixar.",
+          "description": "Frequência do tom em Hz (0 = silêncio). Reproduzido como a nota mais próxima em quartas de tom; frequências fora da faixa tocável do buzzer (aproximadamente 403 a 11840 Hz) são ajustadas por oitavas para caber.",
           "name": "Frequência"
         },
         "instance": {
@@ -399,6 +422,10 @@
           "description": "Algoritmo de dithering para conversão da paleta de cores.",
           "name": "Modo de dithering"
         },
+        "drive_mode": {
+          "description": "Nome de um modo de condução declarado na configuração do display, por exemplo colour16, apenas para esta chamada. Deixe vazio para usar a configuração Modo de exibição do dispositivo; padrão usa a atualização padrão. Não pode ser combinado com compressão de tom ou dithering refinado.",
+          "name": "Modo de condução"
+        },
         "dry-run": {
           "description": "Gerar imagem sem enviar para o dispositivo.",
           "name": "Execução simulada"
@@ -411,6 +438,10 @@
           "description": "Array de elementos de desenho.",
           "name": "Conteúdo"
         },
+        "refine_dithering": {
+          "description": "Refina a imagem ditherizada para como é percebida a uma distância normal de visualização, o que normalmente reproduz cores e tons com mais fidelidade. Leva significativamente mais tempo que o dithering simples.",
+          "name": "Refinar dithering"
+        },
         "refresh_type": {
           "description": "Modo de atualização do display. Atualizações parciais alteram apenas a região modificada sem piscar; recai automaticamente para atualização completa quando não possível.",
           "name": "Tipo de atualização"
@@ -418,6 +449,10 @@
         "rotate": {
           "description": "Rotação no sentido horário em graus.",
           "name": "Rotação"
+        },
+        "tone_compression": {
+          "description": "Força da compressão de faixa dinâmica. Deixe vazio para nenhuma compressão.",
+          "name": "Compressão de tom"
         }
       },
       "name": "Desenhar imagem personalizada"
@@ -466,6 +501,10 @@
         "dither_mode": {
           "description": "Algoritmo de dithering para converter a imagem para a paleta de cores do display.",
           "name": "Modo de dithering"
+        },
+        "drive_mode": {
+          "description": "Nome de um modo de condução declarado na configuração do display, por exemplo colour16, apenas para esta chamada. Deixe vazio para usar a configuração Modo de exibição do dispositivo; padrão usa a atualização padrão. Não pode ser combinado com compressão de tom ou dithering refinado.",
+          "name": "Modo de condução"
         },
         "fit_mode": {
           "description": "Como a imagem é ajustada às dimensões do display.",
