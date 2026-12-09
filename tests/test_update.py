@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Iterator
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.update import (
     ATTR_IN_PROGRESS,
     ATTR_INSTALLED_VERSION,
@@ -21,12 +22,15 @@ from opendisplay import AuthenticationFailedError, BLEConnectionError
 from opendisplay.firmware import UpdateOutcome, UpdateResult
 from opendisplay.ota import OTAError
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.opendisplay.const import CONF_GITHUB_TOKEN
-from custom_components.opendisplay.update import _format_firmware_version
+from custom_components.opendisplay.update import (
+    GITHUB_INTERVAL,
+    _format_firmware_version,
+)
 
 from . import (
     DEVICE_CONFIG,
@@ -230,6 +234,25 @@ async def test_github_responses_are_shared_between_scans(
     assert aioclient_mock.call_count == calls
 
 
+async def test_the_latest_release_is_fetched_again_every_interval(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup_seen: Callable[[], Awaitable[None]],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A release published after setup shows up within GITHUB_INTERVAL."""
+    await setup_seen()
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(GITHUB_LATEST, json={"tag_name": "v2.0.0", "body": "newer"})
+
+    freezer.tick(GITHUB_INTERVAL)
+    async_fire_time_changed(hass)
+    inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)  # still around
+    await hass.async_block_till_done()
+
+    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.0.0"
+
+
 # --- install ---------------------------------------------------------------
 
 
@@ -281,6 +304,28 @@ async def test_install_flashes_and_records_the_new_version(
     state = hass.states.get(ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == LATEST
     assert state.attributes[ATTR_IN_PROGRESS] is False
+
+
+async def test_the_poll_after_an_install_survives_the_reload(
+    hass: HomeAssistant,
+    setup_seen: Callable[[], Awaitable[None]],
+    mock_opendisplay_device: MagicMock,
+    mock_ota: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """HA refreshes the entity after the install, while the reload it scheduled runs.
+
+    Between the unload and the end of the new setup the entry has no runtime_data. On
+    hardware the refresh lands in that window even when the setup succeeds; a setup that
+    cannot reach the booting display holds the window open, so the test does not race.
+    """
+    await setup_seen()
+    mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("booting")
+
+    await _install(hass)
+    await hass.async_block_till_done()
+
+    assert f"Update for {ENTITY} fails" not in caplog.text
 
 
 async def test_install_reports_progress(
