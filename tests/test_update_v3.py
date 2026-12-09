@@ -14,10 +14,9 @@ from homeassistant.components.update import (
     ATTR_RELEASE_URL,
     ATTR_UPDATE_PERCENTAGE,
     DOMAIN as UPDATE_DOMAIN,
-    SERVICE_INSTALL,
     UpdateEntityFeature,
 )
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, Platform
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -37,11 +36,11 @@ from . import (
     DEVICE_CONFIG,
     GITHUB_LATEST,
     TEST_ADDRESS,
-    VALID_SERVICE_INFO,
+    UPDATE_ENTITY,
+    install_update,
     make_v1_service_info,
 )
 
-ENTITY = "update.opendisplay_1234_firmware"
 UNIFIED = "OpenDisplay/Firmware_Unified"
 UNIFIED_LATEST = f"https://api.github.com/repos/{UNIFIED}/releases/latest"
 TAG = "3.0.3"
@@ -147,20 +146,6 @@ def _serve(aioclient_mock: AiohttpClientMocker, manifest: dict[str, Any]) -> Non
 
 
 @pytest.fixture
-def setup_seen(
-    hass: HomeAssistant, setup_entry: Callable[[], Awaitable[None]]
-) -> Callable[[], Awaitable[None]]:
-    """Set up the entry and let one advertisement through."""
-
-    async def _setup() -> None:
-        await setup_entry()
-        inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)
-        await hass.async_block_till_done()
-
-    return _setup
-
-
-@pytest.fixture
 def mock_update() -> Iterator[AsyncMock]:
     """Patch the library's update(); it reports the new version."""
     result = UpdateResult(
@@ -173,19 +158,13 @@ def mock_update() -> Iterator[AsyncMock]:
         yield update
 
 
-async def _install(hass: HomeAssistant) -> None:
-    await hass.services.async_call(
-        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: ENTITY}, blocking=True
-    )
-
-
 async def test_a_3x_display_follows_firmware_unified(
     hass: HomeAssistant, setup_seen: Callable[[], Awaitable[None]]
 ) -> None:
     """A 3.x display compares against Firmware_Unified, not its chip's 2.x repo."""
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "3.0.2"
     assert state.attributes[ATTR_LATEST_VERSION] == TAG
     assert state.attributes[ATTR_RELEASE_URL].endswith(f"{UNIFIED}/releases/tag/{TAG}")
@@ -202,7 +181,7 @@ async def test_a_3x_display_is_never_offered_another_major(
     """A release of another major version is shown, but not as an update."""
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_LATEST_VERSION] == unified_latest
     assert state.state == "off"
 
@@ -217,7 +196,7 @@ async def test_another_major_is_not_installed_through_the_action(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_other_major"
     mock_update.assert_not_awaited()
@@ -235,7 +214,7 @@ async def test_a_2x_display_the_release_cannot_move_is_not_offered_3x(
     _serve(aioclient_mock, _manifest())  # boards for nRF52840 and ESP32-S3 only
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
     assert state.attributes[ATTR_LATEST_VERSION] == "v3.0.0"
     assert state.state == "off"
@@ -255,7 +234,7 @@ async def test_a_3x_display_reporting_no_board_has_no_entity(
     """
     await setup_seen()
 
-    assert hass.states.get(ENTITY) is None
+    assert hass.states.get(UPDATE_ENTITY) is None
 
 
 @pytest.mark.parametrize("firmware_update_offered", [False])
@@ -270,7 +249,7 @@ async def test_a_third_party_display_has_no_entity(
     """
     await setup_seen()
 
-    assert hass.states.get(ENTITY) is None
+    assert hass.states.get(UPDATE_ENTITY) is None
     assert mock_config_entry.data[CONF_CACHED_STATE]["firmware_update_offered"] is False
     assert _load_cache(mock_config_entry).firmware_update_offered is False
 
@@ -329,12 +308,12 @@ async def test_install_sends_the_checked_image_and_reloads(
     await setup_seen()
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        await _install(hass)
+        await install_update(hass)
 
     mock_update.assert_awaited_once()
     assert mock_update.await_args.args[1] == IMAGE
     reload.assert_called_once_with(mock_config_entry.entry_id)
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == TAG
     assert state.attributes[ATTR_IN_PROGRESS] is False
 
@@ -352,13 +331,13 @@ async def test_install_reports_progress(
     async def _update(device, image, *, on_progress, find_device):
         on_progress(50, 200)
         await hass.async_block_till_done()
-        mid_flash.update(hass.states.get(ENTITY).attributes)
+        mid_flash.update(hass.states.get(UPDATE_ENTITY).attributes)
         return mock_update.return_value
 
     mock_update.side_effect = _update
     await setup_seen()
 
-    await _install(hass)
+    await install_update(hass)
 
     assert mid_flash[ATTR_UPDATE_PERCENTAGE] == 25
 
@@ -374,7 +353,7 @@ async def test_install_refuses_an_image_that_does_not_match_the_manifest(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_release_unusable"
     mock_update.assert_not_awaited()
@@ -402,11 +381,11 @@ async def test_install_reports_an_update_that_did_not_take(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_update_failed"
     assert err.value.translation_placeholders["detail"] == detail
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "3.0.2"
     assert state.attributes[ATTR_IN_PROGRESS] is False
 
@@ -423,7 +402,7 @@ async def test_install_reports_a_refused_update(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert (
         err.value.translation_placeholders["detail"] == "The display is in claim mode"
@@ -442,7 +421,7 @@ async def test_install_with_a_rejected_key_starts_reauth(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "authentication_error"
     flows = hass.config_entries.flow.async_progress_by_handler("opendisplay")
@@ -460,10 +439,10 @@ async def test_a_display_reporting_its_board_gets_that_boards_file(
     """From 3.1 the board names the file, so an ESP32 sharing its chip updates too."""
     _serve(aioclient_mock, _manifest())
     await setup_seen()
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_SUPPORTED_FEATURES] & UpdateEntityFeature.INSTALL
 
-    await _install(hass)
+    await install_update(hass)
 
     assert (DOWNLOAD + S3_FILE) in [str(call[1]) for call in aioclient_mock.mock_calls]
     assert (DOWNLOAD + OTA_FILE) not in [
@@ -484,7 +463,7 @@ async def test_install_refuses_a_board_the_release_does_not_build(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_release_unusable"
     assert "xiao_nrf52840_v2" in err.value.translation_placeholders["reason"]
@@ -536,7 +515,7 @@ async def test_install_refuses_a_manifest_it_cannot_use(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_release_unusable"
     assert err.value.translation_placeholders["reason"].startswith(reason)
@@ -575,7 +554,7 @@ async def test_the_reboot_of_an_install_reloads_the_entry_once(
         patch.object(hass.config_entries, "async_schedule_reload") as schedule,
         patch.object(hass.config_entries, "async_reload") as reload,
     ):
-        await _install(hass)
+        await install_update(hass)
         await hass.async_block_till_done()
 
     schedule.assert_called_once_with(mock_config_entry.entry_id)
@@ -605,7 +584,7 @@ async def test_an_install_that_rebooted_and_failed_still_reloads(
         patch.object(hass.config_entries, "async_reload") as reload,
         pytest.raises(HomeAssistantError),
     ):
-        await _install(hass)
+        await install_update(hass)
     await hass.async_block_till_done()
 
     schedule.assert_called_once_with(mock_config_entry.entry_id)

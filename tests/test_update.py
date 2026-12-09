@@ -10,11 +10,9 @@ from homeassistant.components.update import (
     ATTR_INSTALLED_VERSION,
     ATTR_LATEST_VERSION,
     ATTR_UPDATE_PERCENTAGE,
-    DOMAIN as UPDATE_DOMAIN,
-    SERVICE_INSTALL,
     UpdateEntityFeature,
 )
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, Platform
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_component import async_update_entity
@@ -36,11 +34,12 @@ from . import (
     DEVICE_CONFIG,
     GITHUB_LATEST,
     OTA_REPO,
+    UPDATE_ENTITY,
     VALID_SERVICE_INFO,
+    install_update,
     make_ota_device_config,
 )
 
-ENTITY = "update.opendisplay_1234_firmware"
 LATEST = "v1.9.9"
 
 
@@ -63,23 +62,6 @@ def mock_github(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
         GITHUB_LATEST, json={"tag_name": LATEST, "body": "release notes here"}
     )
     return aioclient_mock
-
-
-@pytest.fixture
-def setup_seen(
-    hass: HomeAssistant, setup_entry: Callable[[], Awaitable[None]]
-) -> Callable[[], Awaitable[None]]:
-    """Set up the entry and let one advertisement through.
-
-    The entity is unavailable, with no attributes, until the tag is seen once.
-    """
-
-    async def _setup() -> None:
-        await setup_entry()
-        inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)
-        await hass.async_block_till_done()
-
-    return _setup
 
 
 # --- version formatting ----------------------------------------------------
@@ -143,7 +125,7 @@ async def test_installed_and_latest_version(
     """The entity reports the device's firmware and the newest GitHub release."""
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "1.2.3"
     assert state.attributes[ATTR_LATEST_VERSION] == LATEST
     assert state.attributes["release_url"] == (
@@ -158,7 +140,7 @@ async def test_install_is_offered_for_an_ota_capable_ic(
     """An EFR32BG22 supports being flashed over BLE."""
     await setup_seen()
 
-    features = hass.states.get(ENTITY).attributes[ATTR_SUPPORTED_FEATURES]
+    features = hass.states.get(UPDATE_ENTITY).attributes[ATTR_SUPPORTED_FEATURES]
     assert features & UpdateEntityFeature.INSTALL
     assert features & UpdateEntityFeature.PROGRESS
 
@@ -171,7 +153,7 @@ async def test_install_is_not_offered_for_other_ics(
     """An IC with no OTA support still shows release notes, but cannot install."""
     await setup_seen()
 
-    features = hass.states.get(ENTITY).attributes[ATTR_SUPPORTED_FEATURES]
+    features = hass.states.get(UPDATE_ENTITY).attributes[ATTR_SUPPORTED_FEATURES]
     assert not features & UpdateEntityFeature.INSTALL
     assert features & UpdateEntityFeature.RELEASE_NOTES
 
@@ -187,7 +169,7 @@ async def test_a_rate_limited_github_leaves_the_version_unchanged(
 
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "1.2.3"
     assert state.attributes[ATTR_LATEST_VERSION] is None
 
@@ -217,7 +199,7 @@ async def test_github_requests_use_the_configured_token(
     _, url, _, headers = aioclient_mock.mock_calls[-1]
     assert str(url) == GITHUB_LATEST
     assert headers["Authorization"] == "Bearer ghp_test"
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == LATEST
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == LATEST
 
 
 async def test_github_responses_are_shared_between_scans(
@@ -229,7 +211,7 @@ async def test_github_responses_are_shared_between_scans(
     await setup_seen()
     calls = aioclient_mock.call_count
 
-    await async_update_entity(hass, ENTITY)
+    await async_update_entity(hass, UPDATE_ENTITY)
 
     assert aioclient_mock.call_count == calls
 
@@ -250,7 +232,7 @@ async def test_the_latest_release_is_fetched_again_every_interval(
     inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)  # still around
     await hass.async_block_till_done()
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.0.0"
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.0.0"
 
 
 # --- install ---------------------------------------------------------------
@@ -280,12 +262,6 @@ def mock_ota() -> Iterator[MagicMock]:
         yield MagicMock(update=update, flash=flash)
 
 
-async def _install(hass: HomeAssistant) -> None:
-    await hass.services.async_call(
-        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: ENTITY}, blocking=True
-    )
-
-
 async def test_install_flashes_and_records_the_new_version(
     hass: HomeAssistant,
     setup_seen: Callable[[], Awaitable[None]],
@@ -295,13 +271,13 @@ async def test_install_flashes_and_records_the_new_version(
     await setup_seen()
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        await _install(hass)
+        await install_update(hass)
 
     reload.assert_called_once()
     mock_ota.update.assert_awaited_once()
     assert mock_ota.update.await_args.args[1] == b"firmware"
     mock_ota.flash.assert_not_awaited()
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == LATEST
     assert state.attributes[ATTR_IN_PROGRESS] is False
 
@@ -322,10 +298,10 @@ async def test_the_poll_after_an_install_survives_the_reload(
     await setup_seen()
     mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("booting")
 
-    await _install(hass)
+    await install_update(hass)
     await hass.async_block_till_done()
 
-    assert f"Update for {ENTITY} fails" not in caplog.text
+    assert f"Update for {UPDATE_ENTITY} fails" not in caplog.text
 
 
 async def test_install_reports_progress(
@@ -339,13 +315,13 @@ async def test_install_reports_progress(
     async def _update(device, image, *, on_progress, find_device):
         on_progress(42, 100)
         await hass.async_block_till_done()
-        mid_flash.update(hass.states.get(ENTITY).attributes)
+        mid_flash.update(hass.states.get(UPDATE_ENTITY).attributes)
         return UpdateResult(UpdateOutcome.UPDATED, "1.2.3", LATEST, "updated")
 
     mock_ota.update.side_effect = _update
     await setup_seen()
 
-    await _install(hass)
+    await install_update(hass)
 
     assert mid_flash[ATTR_IN_PROGRESS] is True
     assert mid_flash[ATTR_UPDATE_PERCENTAGE] == 42
@@ -364,11 +340,11 @@ async def test_an_update_that_did_not_take_reports_the_librarys_detail(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_update_failed"
     assert err.value.translation_placeholders["detail"] == detail
-    assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
 @pytest.mark.parametrize(
@@ -385,12 +361,12 @@ async def test_install_failures_surface_as_errors(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_update_failed"
     assert err.value.translation_placeholders["detail"] == str(error)
     # Progress is always cleared, so a retry is possible.
-    assert hass.states.get(ENTITY).attributes[ATTR_IN_PROGRESS] is False
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_IN_PROGRESS] is False
 
 
 async def test_a_display_already_in_its_apploader_is_flashed_directly(
@@ -404,13 +380,13 @@ async def test_a_display_already_in_its_apploader_is_flashed_directly(
     mock_opendisplay_device.__aenter__.side_effect = BLEConnectionError("no app here")
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        await _install(hass)
+        await install_update(hass)
 
     mock_ota.update.assert_not_awaited()
     mock_ota.flash.assert_awaited_once()
     assert mock_ota.flash.await_args.args[1] == b"firmware"
     reload.assert_called_once()
-    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == LATEST
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_INSTALLED_VERSION] == LATEST
 
 
 async def test_install_auth_failure_starts_reauth(
@@ -427,7 +403,7 @@ async def test_install_auth_failure_starts_reauth(
     )
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "authentication_error"
     flows = hass.config_entries.flow.async_progress_by_handler("opendisplay")
@@ -452,7 +428,7 @@ async def test_install_refused_while_the_device_sleeps(
     runtime.coordinator.data.last_seen = time.monotonic() - 3600
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "device_sleeping_ota"
     mock_ota.update.assert_not_awaited()

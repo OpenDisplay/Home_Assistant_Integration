@@ -12,7 +12,10 @@ from opendisplay.models.firmware import FirmwareVersion
 from opendisplay.models.ident import DeviceIdent
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.components.bluetooth import generate_ble_device
+from pytest_homeassistant.components.bluetooth import (
+    generate_ble_device,
+    inject_bluetooth_service_info,
+)
 from pytest_homeassistant.typing import RecorderInstanceContextManager
 
 from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS
@@ -26,6 +29,7 @@ from . import (
     LANDING_URL,
     TEST_ADDRESS,
     TEST_TITLE,
+    VALID_SERVICE_INFO,
     make_binary_inputs,
     make_button_device_config,
 )
@@ -317,6 +321,24 @@ def setup_entry(
             patch("custom_components.opendisplay.FLEX_PLATFORMS", flex_platforms),
         ):
             assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    return _setup
+
+
+@pytest.fixture
+def setup_seen(
+    hass: HomeAssistant, setup_entry: Callable[[], Awaitable[None]]
+) -> Callable[[], Awaitable[None]]:
+    """Set up the entry and let one advertisement through.
+
+    Entities that wait for the tag to be seen once (the update entity is
+    unavailable, with no attributes, until then) are live afterwards.
+    """
+
+    async def _setup() -> None:
+        await setup_entry()
+        inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)
         await hass.async_block_till_done()
 
     return _setup
