@@ -18,6 +18,11 @@
       "firmware": {
         "default": "mdi:chip"
       }
+    },
+    "select": {
+      "drive_mode": {
+        "default": "mdi:palette"
+      }
     }
   },
   "services": {

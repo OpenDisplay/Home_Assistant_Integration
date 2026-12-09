@@ -60,12 +60,14 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 BASE_PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.IMAGE,
+    Platform.SELECT,
     Platform.SENSOR,
 ]
 FLEX_PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.EVENT,
     Platform.IMAGE,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.UPDATE,
 ]
@@ -117,6 +119,9 @@ class OpenDisplayRuntimeData:
     # a reboot: the install reloads the entry once when it ends, so the reboot it
     # causes does not reload it a second time.
     install_rebooted: bool | None = None
+    # The drive mode the "Display mode" select picked for uploads (select.py); None
+    # is the default, the ordinary upload path. A service call can override it.
+    drive_mode: str | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]
