@@ -3,7 +3,7 @@ revision = 5
 requires-python = ">=3.14.2"
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'darwin' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha'",
-    "(platform_machine != 'x86_64' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (sys_platform != 'darwin' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')",
+    "(platform_machine != 'x86_64' or sys_platform != 'darwin') and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha'",
     "extra == 'group-25-opendisplay-homeassistant-dev' and extra != 'group-25-opendisplay-homeassistant-min-ha'",
     "extra != 'group-25-opendisplay-homeassistant-dev' and extra != 'group-25-opendisplay-homeassistant-min-ha'",
 ]
@@ -1259,7 +1259,7 @@ dependencies = [
     { name = "bluetooth-auto-recovery", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "bluetooth-data-tools", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "btsocket", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
-    { name = "dbus-fast", marker = "(sys_platform == 'linux' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (extra == 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')" },
+    { name = "dbus-fast", marker = "(sys_platform == 'linux' or extra == 'group-25-opendisplay-homeassistant-dev') and extra == 'group-25-opendisplay-homeassistant-min-ha'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b4/19/5ea527f2d5e5f5cfbefa94bd5b2f0859af497e2bfccb19dd6e23deb258f2/habluetooth-7.1.2.tar.gz", hash = "sha256:8f48153ad7df1f423d7aa209f6a9a6940da8d17cc604abc67444517da3db0656", size = 128577, upload-time = "2026-09-22T14:08:28.603Z" }
 wheels = [
@@ -1418,6 +1418,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/bc/6f/914fd8086f502748907751766e26e3f7fe5204347a679703ee9954e55e4d/home_assistant_bluetooth-2.0.0.tar.gz", hash = "sha256:3febd16b194812b156024d9bc8ce8ec7622cdd8d159047cac504cc77ca034ea1", size = 7604, upload-time = "2025-07-09T18:01:47.541Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/15/3e/2ed9e59da8fc26c43cbd9d6abbd27217138a31c608b1d334cc5e680e4069/home_assistant_bluetooth-2.0.0-py3-none-any.whl", hash = "sha256:8d7c2ac48c303adacad73cb6cdfe7710f2fccd2a367d4c3106acf301b0d22b91", size = 7907, upload-time = "2025-07-09T18:01:46.506Z" },
+]
+
+[[package]]
+name = "home-assistant-frontend"
+version = "20261125.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/c6/3d1711da7d766163cd0407e5228fa0f92039ef1b2c22c1efef936184954a/home_assistant_frontend-20261125.4.tar.gz", hash = "sha256:a483dfd3f8699a57607e2e6148b9f217ecc8496ac87d43a51dcff3f4c21f1bf1", size = 118115859, upload-time = "2026-12-02T13:02:19.218Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6c/fc/42fe9c4f334987da8fb93eae1330c01b67c6a82e80ff542426e20b8118eb/home_assistant_frontend-20261125.4-py3-none-any.whl", hash = "sha256:ba8da715c1a4bb38c269f99c4a715c44806c8c07d1d74a375d5c63456e3d0e28", size = 118924377, upload-time = "2026-12-02T13:02:12.553Z" },
 ]
 
 [[package]]
@@ -1887,6 +1896,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "dbus-fast" },
+    { name = "home-assistant-frontend" },
     { name = "mypy" },
     { name = "pytest-cov" },
     { name = "pytest-homeassistant", version = "2026.12.0", source = { registry = "https://pypi.org/simple" }, extra = ["bluetooth"], marker = "extra == 'group-25-opendisplay-homeassistant-dev'" },
@@ -1895,6 +1905,7 @@ dev = [
 ]
 min-ha = [
     { name = "dbus-fast" },
+    { name = "home-assistant-frontend" },
     { name = "mypy" },
     { name = "pytest-cov" },
     { name = "pytest-homeassistant", version = "2026.11.0", source = { registry = "https://pypi.org/simple" }, extra = ["bluetooth"], marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
@@ -1911,6 +1922,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "dbus-fast" },
+    { name = "home-assistant-frontend" },
     { name = "mypy", specifier = "==1.18.2" },
     { name = "pytest-cov", specifier = "==7.1.0" },
     { name = "pytest-homeassistant", extras = ["bluetooth"], specifier = "==2026.12.0" },
@@ -1919,6 +1931,7 @@ dev = [
 ]
 min-ha = [
     { name = "dbus-fast" },
+    { name = "home-assistant-frontend" },
     { name = "mypy", specifier = "==1.18.2" },
     { name = "pytest-cov", specifier = "==7.1.0" },
     { name = "pytest-homeassistant", extras = ["bluetooth"], specifier = "==2026.11.0" },
@@ -2403,7 +2416,7 @@ resolution-markers = [
     "platform_machine != 'x86_64' or sys_platform != 'darwin'",
 ]
 dependencies = [
-    { name = "colorama", marker = "(sys_platform == 'win32' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (extra == 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')" },
+    { name = "colorama", marker = "(sys_platform == 'win32' or extra == 'group-25-opendisplay-homeassistant-dev') and extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "iniconfig", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "packaging", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "pluggy", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
