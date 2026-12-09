@@ -15,14 +15,18 @@ from typing import TYPE_CHECKING, Any, Final
 
 import aiohttp
 from awesomeversion import AwesomeVersion
-from homeassistant.components.bluetooth import async_ble_device_from_address
+from homeassistant.components.bluetooth import (
+    async_ble_device_from_address,
+    async_last_service_info,
+)
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
     UpdateEntityDescription,
     UpdateEntityFeature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.components.usb import USBDevice, async_register_port_event_callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -39,9 +43,14 @@ from opendisplay.exceptions import (
     OpenDisplayError,
 )
 from opendisplay.firmware import (
+    CHIP_BY_IC_TYPE,
+    BoardRelease,
+    ReleaseManifest,
     UpdateOutcome,
     UpdateResult,
+    UsbInstallError,
     flash_apploader,
+    install_over_usb,
     update as firmware_update,
 )
 from opendisplay.firmware.download import DownloadError, ReleaseDownloader
@@ -58,6 +67,7 @@ from .ble_lock import ble_connection
 from .const import CONF_GITHUB_TOKEN, DOMAIN
 from .entity import OpenDisplayEntity
 from .keystore import EntryKeyStore
+from .usb_move import HomeAssistantUsbPorts, async_find_usb_port, chip_id, owns_port
 
 if TYPE_CHECKING:
     from bleak.backends.device import BLEDevice
@@ -190,16 +200,25 @@ def _same_major(version: str, other: str) -> bool:
     return AwesomeVersion(version).major == AwesomeVersion(other).major
 
 
-# A 2.x display moves to firmware 3 with the release file its manifest names
-# (ReleaseManifest.move_from_2x; today a BG22, over the AppLoader). The stored config
-# survives but has no drive data for its panel, which the repair in repairs.py then
-# adds; so the move is offered only where that repair can work.
+# A 2.x display moves to firmware 3 with the release files its manifest names: over
+# Bluetooth where the chip has a ble-ota-from-2x flow (ReleaseManifest.move_from_2x;
+# today a BG22, over the AppLoader), else over USB where its usb-install flow is a
+# serial DFU (a 2.x nRF52840, through the Adafruit bootloader; usb_move.py finds the
+# port). Over Bluetooth the stored config survives but has no drive data for its panel,
+# which the repair in repairs.py then adds; so the move is offered only where that
+# repair can work.
 _MOVE_MAJOR: Final = 3
 _MOVE_SUMMARY = (
     "This moves the display to firmware 3. Afterwards it stays blank until you confirm "
     'the repair "cannot draw its panel" under Settings → Repairs, which adds the drive '
     "data for its panel ({panel_name})."
 )
+_MOVE_SUMMARY_USB = (
+    "This moves the display to firmware 3 over USB: plug it into Home Assistant or an "
+    "ESPHome USB serial proxy first. The move erases its settings; a repair under "
+    "Settings → Repairs then covers restoring them ({panel_name})."
+)
+_USB_SERIAL_DFU: Final = "adafruit-serial-dfu"
 
 
 @dataclass(frozen=True)
@@ -208,7 +227,31 @@ class _MoveOffer:
 
     tag: str
     panel: str  # the panel the repair adds drive data for
-    file: str  # the release file the manifest names for this chip
+    files: tuple[
+        str, ...
+    ]  # the release files the manifest names for this chip, in order
+    over_usb: bool = (
+        False  # the files are a USB serial DFU install, not a Bluetooth update
+    )
+
+
+def _usb_move_board(manifest: ReleaseManifest, ic_type: int) -> BoardRelease | None:
+    """Return the board whose USB install moves a 2.x display of ``ic_type``, or None.
+
+    Only a serial DFU through the bootloader (``adafruit-serial-dfu``), which
+    ``install_over_usb`` drives; another USB method needs the website flasher.
+    """
+    chip = CHIP_BY_IC_TYPE.get(ic_type)
+    if chip is None:
+        return None
+    return next(
+        (
+            board
+            for board in manifest.boards_for_chip(chip)
+            if board.usb_install_protocol == _USB_SERIAL_DFU and board.usb_install_files
+        ),
+        None,
+    )
 
 
 def _move_candidate(firmware: FirmwareVersion) -> bool:
@@ -244,6 +287,11 @@ def _tag_firmware(tag: str) -> FirmwareVersion | None:
 def _move_summary(panel_name: str) -> str:
     """Return the warning shown above Install for the move (at most 255 characters)."""
     return _MOVE_SUMMARY.format(panel_name=panel_name)
+
+
+def _move_summary_usb(panel_name: str) -> str:
+    """Return the warning shown above Install for the move over USB (at most 255 characters)."""
+    return _MOVE_SUMMARY_USB.format(panel_name=panel_name)
 
 
 def _unified_board(entry: OpenDisplayConfigEntry) -> str | None:
@@ -321,6 +369,9 @@ class OpenDisplayFirmwareUpdateEntity(
         self._move_decided_tag: str | None = None
         self._move_offer: _MoveOffer | None = None
         self._release: ReleaseDownloader | None = None
+        self._usb_port: str | None = (
+            None  # the display's USB port while it is plugged in
+        )
 
     @property
     def _firmware_repo(self) -> str | None:
@@ -348,10 +399,41 @@ class OpenDisplayFirmwareUpdateEntity(
         if (
             self._unified_board is not None
             or (not self._v3 and self._ic_type in _OTA_INSTALL_IC_TYPES)
-            or self._move_offer is not None
+            or self._move_installable
         ):
             features |= UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
         return features
+
+    @property
+    def _move_installable(self) -> bool:
+        """Whether the move can start: over USB only while the display is plugged in."""
+        offer = self._move_offer
+        return offer is not None and (
+            not offer.over_usb or self._usb_port is not None or self._installing
+        )
+
+    @property
+    def _chip_id(self) -> str | None:
+        """The chip id a 2.x name carries: from the advertisement, else the entry title."""
+        info = async_last_service_info(self.hass, self._ble_address, connectable=False)
+        return chip_id(info.name if info is not None else None) or chip_id(
+            self._entry.title
+        )
+
+    @callback
+    def _async_usb_ports_changed(
+        self, added: set[USBDevice], removed: set[USBDevice]
+    ) -> None:
+        """Follow the display's USB port as Home Assistant sees ports come and go."""
+        if (chip := self._chip_id) is None:
+            return
+        port = self._usb_port
+        if port is not None and any(p.device == port for p in removed):
+            port = None
+        port = next((p.device for p in added if owns_port(p.serial_number, chip)), port)
+        if port != self._usb_port:
+            self._usb_port = port
+            self.async_write_ha_state()
 
     def _is_move(self, version: str) -> bool:
         """Whether ``version`` is the firmware 3 release offered to move this display."""
@@ -376,6 +458,9 @@ class OpenDisplayFirmwareUpdateEntity(
         the reload it scheduled has unloaded its entry.
         """
         await super().async_added_to_hass()
+        self.async_on_remove(
+            async_register_port_event_callback(self.hass, self._async_usb_ports_changed)
+        )
         await self._async_refresh()
         self.async_on_remove(
             async_track_time_interval(
@@ -443,13 +528,19 @@ class OpenDisplayFirmwareUpdateEntity(
             )
             return
         self._move_decided_tag = tag
-        if (board := manifest.move_from_2x(self._ic_type)) is None:
+        if (board := manifest.move_from_2x(self._ic_type)) is not None:
+            files, over_usb = board.from_2x_files, False
+        elif self._chip_id is not None and (
+            board := _usb_move_board(manifest, self._ic_type)
+        ):
+            files, over_usb = board.usb_install_files, True
+        else:
             return
         panel = await self.hass.async_add_executor_job(
             _move_panel_name, self._entry.runtime_data.device_config, firmware
         )
         if panel is not None:
-            self._move_offer = _MoveOffer(tag, panel, board.from_2x_files[0])
+            self._move_offer = _MoveOffer(tag, panel, files, over_usb)
 
     async def _async_apply_move(self, release: dict[str, Any]) -> bool:
         """Offer ``release`` as the move to firmware 3; return whether it is offered."""
@@ -458,7 +549,12 @@ class OpenDisplayFirmwareUpdateEntity(
         await self._async_decide_move(tag)
         if (offer := self._move_offer) is None:
             return False
-        summary = _move_summary(offer.panel)
+        if offer.over_usb:
+            summary = _move_summary_usb(offer.panel)
+            if (chip := self._chip_id) is not None:
+                self._usb_port = await async_find_usb_port(self.hass, chip)
+        else:
+            summary = _move_summary(offer.panel)
         self._attr_latest_version = tag
         self._attr_release_summary = summary
         # HA's Markdown draws a GitHub-style alert as a warning box.
@@ -500,6 +596,10 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_placeholders={"version": tag},
             )
 
+        if moving and self._move_offer is not None and self._move_offer.over_usb:
+            await self._async_move_over_usb(tag, self._move_offer)
+            return
+
         # A deep-sleeping tag is dark most of the time and the multi-connection
         # AppLoader flash (DFU trigger -> reconnect -> OTA) cannot be driven
         # reliably inside a ~10 s wake window. Rather than start an install that
@@ -519,7 +619,7 @@ class OpenDisplayFirmwareUpdateEntity(
         if moving:
             assert self._move_offer is not None  # _is_move(tag) says it is set
             await self._async_update_with(
-                tag, await self._fetch_image(tag, self._move_offer.file)
+                tag, await self._fetch_image(tag, self._move_offer.files[0])
             )
             return
         if self._unified_board is not None:
@@ -533,6 +633,64 @@ class OpenDisplayFirmwareUpdateEntity(
             )
 
         await self._async_update_with(tag, await self._download_asset(tag, asset_name))
+
+    async def _async_move_over_usb(self, tag: str, offer: _MoveOffer) -> None:
+        """Move the display to firmware 3 through its bootloader, over its USB port.
+
+        py-opendisplay's install_over_usb resets the 2.x app into the bootloader (a
+        1200-baud touch) and sends the packages in order, following the board by its USB
+        serial number. No Bluetooth link to the display is opened meanwhile: the entry's
+        lock is held. The new firmware is set up by the reload.
+        """
+        chip = self._chip_id
+        port = await async_find_usb_port(self.hass, chip) if chip is not None else None
+        if port is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="usb_not_connected"
+            )
+        packages = [await self._fetch_image(tag, name) for name in offer.files]
+        self._installing = True
+        self._attr_in_progress = True
+        self.async_write_ha_state()
+
+        def _on_progress(percent: float) -> None:
+            pct = int(percent)
+            if pct != self._attr_update_percentage:
+                self._attr_update_percentage = pct
+                self.async_write_ha_state()
+
+        detail: str | None = None
+        try:
+            async with (
+                asyncio.timeout(INSTALL_DEADLINE_S),
+                ble_connection(self._ble_address, "firmware move over USB"),
+            ):
+                await install_over_usb(
+                    HomeAssistantUsbPorts(self.hass),
+                    port=port,
+                    packages=packages,
+                    on_progress=_on_progress,
+                )
+        except UsbInstallError as err:
+            detail = str(err)
+        except TimeoutError:
+            detail = f"it took longer than {INSTALL_DEADLINE_S:.0f} s"
+        finally:
+            self._installing = False
+            self._attr_in_progress = False
+            self._attr_update_percentage = None
+            self.async_write_ha_state()
+            # The display may run anything now; setup reads it again.
+            self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
+        if detail is not None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="firmware_update_failed",
+                translation_placeholders={"detail": detail},
+            )
+        _LOGGER.info("%s: moved to firmware %s over USB", self._ble_address, tag)
+        self._attr_installed_version = tag
+        self.async_write_ha_state()
 
     async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""
