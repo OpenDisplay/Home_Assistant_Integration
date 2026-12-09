@@ -304,9 +304,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 ):
                     fw = device.profile.firmware
                     is_flex = device.legacy.is_flex
-                    # Capture while connected: landing_url() reads the advertised name.
-                    landing_url = device.legacy.landing_url()
                     stored_config = device.config.cached
+                    # Capture while connected: landing_url() reads the advertised name,
+                    # and the config, so a display without one has none.
+                    landing_url = (
+                        device.legacy.landing_url()
+                        if stored_config is not None
+                        else None
+                    )
                     needs_migration = device.profile.needs_migration
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
@@ -354,6 +359,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 # It had a config before: a 2.x nRF52840 moved to firmware 3 over USB
                 # loses it. Run on the cached one and say so; never configured is an error.
                 device_config = lost.device_config
+                landing_url = lost.landing_url
             else:
                 raise ConfigEntryError(
                     translation_domain=DOMAIN,

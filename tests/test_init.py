@@ -238,6 +238,10 @@ async def test_setup_device_without_a_stored_config(
 ) -> None:
     """A reachable device with no stored config cannot be set up; no retry loop."""
     mock_opendisplay_device.config = None
+    # As the library does: the landing URL comes from the config.
+    mock_opendisplay_device.landing_url.side_effect = RuntimeError(
+        "Device config unknown - interrogate first or provide config"
+    )
     mock_config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -510,6 +514,10 @@ async def test_a_display_that_lost_its_settings_sets_up_from_the_cache(
     never configured gets.
     """
     mock_opendisplay_device.config = None
+    # As the library does: the landing URL comes from the config.
+    mock_opendisplay_device.landing_url.side_effect = RuntimeError(
+        "Device config unknown - interrogate first or provide config"
+    )
     mock_config_entry.add_to_hass(hass)
 
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
