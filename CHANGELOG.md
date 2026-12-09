@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.2.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.1...4.2.0) (2026-12-09)
+
+
+### Features
+
+* draw in a display's drive modes, chosen per device or per call ([a82cee0](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/a82cee0da5b9b0d9a934f364be5e192a8165780f))
+
+
+### Bug Fixes
+
+* stop the firmware update entity failing after an install ([d856016](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/d8560164f87ff9d6f9dd025e7671347535ade6ef))
+* translate every drawcustom option and move service text out of services.yaml ([21cd63d](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/21cd63dbdff170a89048ff87472eab13bce49f62))
+
 ## [4.1.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.0...4.1.1) (2026-12-08)
 
 
