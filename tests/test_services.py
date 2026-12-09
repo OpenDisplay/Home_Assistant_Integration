@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -1208,11 +1208,20 @@ async def test_drawcustom_dry_run_still_previews_while_the_display_needs_migrati
 
 
 def _capture_previews(hass: HomeAssistant) -> list[bytes]:
-    """Collect the JPEGs sent to the display-content image entity."""
+    """Collect the JPEGs sent to the display-content image entity.
+
+    The target is a @callback so the dispatcher runs it on the event loop as the
+    signal is sent. A bare ``previews.append`` is neither a callback nor a
+    coroutine, so Home Assistant runs it as an executor job, which can land after
+    the test's assertions.
+    """
     previews: list[bytes] = []
-    async_dispatcher_connect(
-        hass, f"{SIGNAL_IMAGE_UPDATED}_{TEST_ADDRESS}", previews.append
-    )
+
+    @callback
+    def _capture(jpeg: bytes) -> None:
+        previews.append(jpeg)
+
+    async_dispatcher_connect(hass, f"{SIGNAL_IMAGE_UPDATED}_{TEST_ADDRESS}", _capture)
     return previews
 
 
