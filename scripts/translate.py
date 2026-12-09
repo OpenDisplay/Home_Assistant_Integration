@@ -21,6 +21,9 @@ a fingerprint of the English source *and* of the translation this script wrote.
 If the translation on disk no longer matches the recorded fingerprint, a human
 edited it: the script will never overwrite that key, and instead reports it for
 review if the English behind it changed. See ``classify`` for the full policy.
+Once such a translation has been checked against the new English,
+``--accept-reviewed`` records that, so it is no longer flagged (see
+``accept_reviewed``); it stays protected.
 
 Runs on the stdlib only -- no new entries in requirements.txt.
 """
@@ -294,6 +297,25 @@ def classify(
     return to_translate, needs_review, obsolete
 
 
+def accept_reviewed(
+    source: dict[str, str],
+    existing: dict[str, str],
+    state: dict[str, dict[str, str]],
+) -> list[str]:
+    """Mark the keys flagged for review as reviewed against the current English.
+
+    For every key ``classify`` would flag (edited by hand, English reworded since),
+    record the current English as the key's ``src``. The ``out`` fingerprint is kept,
+    so the translation still counts as a human correction: it is never overwritten,
+    and it is flagged again if the English changes again. Updates ``state`` in place
+    and returns the keys it accepted.
+    """
+    _, needs_review, _ = classify(source, existing, state, force=False)
+    for key in needs_review:
+        state[key]["src"] = fingerprint(source[key])
+    return needs_review
+
+
 def write_translation_file(path: Path, flat: dict[str, str]) -> None:
     """Write a translation file matching en.json's formatting."""
     path.write_text(
@@ -505,6 +527,33 @@ def emit_output(name: str, value: str) -> None:
             handle.write(f"{name}={value}\n")
 
 
+def run_accept_reviewed(source: dict[str, str], codes: list[str], *, dry_run: bool) -> int:
+    """Accept the flagged translations of ``codes`` and save the state file."""
+    state: dict[str, dict[str, dict[str, str]]] = {}
+    if STATE_FILE.exists():
+        state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    total = 0
+    for code in codes:
+        target = TRANSLATIONS_DIR / f"{code}.json"
+        existing: dict[str, str] = {}
+        if target.exists():
+            existing = flatten(json.loads(target.read_text(encoding="utf-8")))
+        lang_state = state.setdefault(code, {})
+        if dry_run:
+            _, keys, _ = classify(source, existing, lang_state, force=False)
+        else:
+            keys = accept_reviewed(source, existing, lang_state)
+        for key in keys:
+            print(f"{code} ({LANGUAGES[code]}): {'would accept' if dry_run else 'accepted'} `{show(key)}`")
+        total += len(keys)
+    if total and not dry_run:
+        STATE_FILE.write_text(
+            json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    print(f"{total} flagged translation(s) {'to accept' if dry_run else 'accepted'}.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -521,7 +570,18 @@ def main() -> int:
         action="store_true",
         help="Re-translate every key, including ones a human edited.",
     )
+    parser.add_argument(
+        "--accept-reviewed",
+        action="store_true",
+        help=(
+            "Record that the translations flagged for review were checked against "
+            "the current English. They stay protected. Makes no API calls and "
+            "changes no translation file; with --dry-run, only lists them."
+        ),
+    )
     args = parser.parse_args()
+    if args.accept_reviewed and args.force:
+        parser.error("--accept-reviewed and --force cannot be combined")
 
     if args.force:
         print(
@@ -540,6 +600,9 @@ def main() -> int:
             parser.error(f"unknown language(s): {', '.join(unknown)}")
     else:
         codes = list(LANGUAGES)
+
+    if args.accept_reviewed:
+        return run_accept_reviewed(source, codes, dry_run=args.dry_run)
 
     # MODELS_TOKEN first: GitHub Models access is a Copilot entitlement, and a
     # repository GITHUB_TOKEN carries the organisation's entitlement. An org

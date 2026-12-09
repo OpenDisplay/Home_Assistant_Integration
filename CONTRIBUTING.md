@@ -53,6 +53,13 @@ than `strings.json` is the source of truth, and how manual edits are protected.
 `--dry-run` previews a run without writing. `scripts/verify_translations.py`
 checks the files on disk and is what CI runs.
 
+When the workflow's pull request lists a translation under "Needs review" (the
+English changed after someone corrected the translation by hand), check the
+translation against the new English. If it still fits, or once you have fixed
+it, run `python3 scripts/translate.py --accept-reviewed` to stop it being
+flagged. It writes only `.github/translation-state.json`, needs no API key, and
+keeps the translation protected from being overwritten.
+
 ## Commits and releases
 
 Commit messages follow [Conventional Commits][cc]. Releases are cut
