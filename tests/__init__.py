@@ -9,6 +9,9 @@ from unittest.mock import MagicMock, patch
 
 from bleak.backends.scanner import AdvertisementData
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+from homeassistant.components.update import DOMAIN as UPDATE_DOMAIN, SERVICE_INSTALL
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from opendisplay import (
     BinaryInputs,
@@ -374,6 +377,14 @@ def make_nfc_device_config(enabled: bool = True, sleepy: bool = False) -> Global
 
 OTA_REPO = "OpenDisplay/Firmware_Silabs"
 GITHUB_LATEST = f"https://api.github.com/repos/{OTA_REPO}/releases/latest"
+UPDATE_ENTITY = "update.opendisplay_1234_firmware"
+
+
+async def install_update(hass: HomeAssistant) -> None:
+    """Press Install on the firmware update entity, waiting for the result."""
+    await hass.services.async_call(
+        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: UPDATE_ENTITY}, blocking=True
+    )
 
 
 def make_ota_device_config(sleepy: bool = False) -> GlobalConfig:

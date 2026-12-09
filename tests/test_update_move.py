@@ -13,11 +13,9 @@ from homeassistant.components.update import (
     ATTR_LATEST_VERSION,
     ATTR_RELEASE_SUMMARY,
     ATTR_RELEASE_URL,
-    DOMAIN as UPDATE_DOMAIN,
-    SERVICE_INSTALL,
     UpdateEntityFeature,
 )
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, Platform
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_component import async_update_entity
@@ -27,7 +25,6 @@ from opendisplay.models.config_json import config_from_json
 from opendisplay.models.firmware import FirmwareVersion
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import WebSocketGenerator
 
@@ -38,7 +35,7 @@ from custom_components.opendisplay.update import (
     _move_summary,
 )
 
-from . import ENCRYPTION_KEY, GITHUB_LATEST, VALID_SERVICE_INFO
+from . import ENCRYPTION_KEY, GITHUB_LATEST, UPDATE_ENTITY, install_update
 
 V2 = FirmwareVersion(major=2, minor=3, patch=0, sha="fd3bae8")
 V3 = FirmwareVersion(major=3, minor=3, patch=2, sha="8cf27e2")
@@ -84,7 +81,6 @@ def test_the_summary_fits() -> None:
 
 # --- the offer in the update entity -------------------------------------------
 
-ENTITY = "update.opendisplay_1234_firmware"
 UNIFIED = "OpenDisplay/Firmware_Unified"
 UNIFIED_LATEST = f"https://api.github.com/repos/{UNIFIED}/releases/latest"
 TAG = "3.3.2"
@@ -185,20 +181,6 @@ def mock_github(
     return aioclient_mock
 
 
-@pytest.fixture
-def setup_seen(
-    hass: HomeAssistant, setup_entry: Callable[[], Awaitable[None]]
-) -> Callable[[], Awaitable[None]]:
-    """Set up the entry and let one advertisement through."""
-
-    async def _setup() -> None:
-        await setup_entry()
-        inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)
-        await hass.async_block_till_done()
-
-    return _setup
-
-
 def _requests(aioclient_mock: AiohttpClientMocker, url: str) -> int:
     return sum(str(call[1]) == url for call in aioclient_mock.mock_calls)
 
@@ -209,7 +191,7 @@ async def test_a_2x_display_is_offered_the_release_that_moves_it(
     """The latest Firmware_Unified release is offered, with the warning above Install."""
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.state == "on"
     assert state.attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
     assert state.attributes[ATTR_LATEST_VERSION] == TAG
@@ -228,7 +210,7 @@ async def test_the_warning_is_shown_as_a_warning(
     client = await hass_ws_client(hass)
 
     await client.send_json(
-        {"id": 1, "type": "update/release_notes", "entity_id": ENTITY}
+        {"id": 1, "type": "update/release_notes", "entity_id": UPDATE_ENTITY}
     )
     result: Any = (await client.receive_json())["result"]
 
@@ -245,7 +227,7 @@ async def test_no_offer_without_drive_data_for_the_panel(
     """A display the repair could not fix keeps following Firmware_Silabs."""
     await setup_seen()
 
-    state = hass.states.get(ENTITY)
+    state = hass.states.get(UPDATE_ENTITY)
     assert state.state == "off"
     assert state.attributes[ATTR_LATEST_VERSION] == "v2.3.0"
     assert state.attributes[ATTR_RELEASE_SUMMARY] is None
@@ -260,7 +242,7 @@ async def test_no_offer_when_the_release_cannot_move_the_chip(
     """Without a ble-ota-from-2x flow for the chip there is nothing to install over Bluetooth."""
     await setup_seen()
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
     mock_panel_name.assert_not_called()
 
 
@@ -271,7 +253,7 @@ async def test_a_display_with_a_key_is_offered_too(
     """Firmware 3 takes the 2.x key along; the move reconnects with it (HA then replaces it)."""
     await setup_seen()
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
 
 
 async def test_the_manifest_and_plan_are_loaded_once_per_release(
@@ -282,8 +264,8 @@ async def test_the_manifest_and_plan_are_loaded_once_per_release(
 ) -> None:
     """Polling again for the same release reads neither the manifest nor the database again."""
     await setup_seen()
-    await async_update_entity(hass, ENTITY)
-    await async_update_entity(hass, ENTITY)
+    await async_update_entity(hass, UPDATE_ENTITY)
+    await async_update_entity(hass, UPDATE_ENTITY)
 
     assert _requests(aioclient_mock, DOWNLOAD + "manifest.json") == 1
     assert mock_panel_name.call_count == 1
@@ -308,12 +290,6 @@ def mock_update() -> Iterator[AsyncMock]:
         yield update
 
 
-async def _install(hass: HomeAssistant) -> None:
-    await hass.services.async_call(
-        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: ENTITY}, blocking=True
-    )
-
-
 async def test_the_move_installs_through_update_and_reloads(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
@@ -324,12 +300,12 @@ async def test_the_move_installs_through_update_and_reloads(
     await setup_seen()
 
     with patch.object(hass.config_entries, "async_schedule_reload") as reload:
-        await _install(hass)
+        await install_update(hass)
 
     mock_update.assert_awaited_once()
     assert mock_update.await_args.args[1] == IMAGE
     reload.assert_called_once_with(mock_config_entry.entry_id)
-    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == TAG
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_INSTALLED_VERSION] == TAG
 
 
 @pytest.mark.parametrize("manifest", [_manifest(image=b"what the release says")])
@@ -342,7 +318,7 @@ async def test_a_move_file_that_fails_the_checksum_is_not_sent(
     await setup_seen()
 
     with pytest.raises(HomeAssistantError) as err:
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_release_unusable"
     mock_update.assert_not_awaited()
@@ -364,12 +340,12 @@ async def test_a_move_that_did_not_take_reports_the_librarys_detail(
         patch.object(hass.config_entries, "async_schedule_reload") as reload,
         pytest.raises(HomeAssistantError) as err,
     ):
-        await _install(hass)
+        await install_update(hass)
 
     assert err.value.translation_key == "firmware_update_failed"
     assert err.value.translation_placeholders["detail"] == detail
     reload.assert_not_called()
-    assert hass.states.get(ENTITY).attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_INSTALLED_VERSION] == "2.3.0"
 
 
 @pytest.mark.parametrize("unified_tag", ["4.0.0"])
@@ -381,7 +357,7 @@ async def test_another_major_is_not_offered_as_a_move(
     """Only a 3.x release moves a 2.x display; a 4.x one leaves it on its 2.x repo."""
     await setup_seen()
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
     mock_panel_name.assert_not_called()
 
 
@@ -401,7 +377,7 @@ async def test_an_interrupted_move_is_finished_in_the_apploader(
         ) as flash,
         patch.object(hass.config_entries, "async_schedule_reload") as reload,
     ):
-        await _install(hass)
+        await install_update(hass)
 
     mock_update.assert_not_awaited()
     flash.assert_awaited_once()
@@ -421,11 +397,11 @@ async def test_a_manifest_that_times_out_is_asked_for_again(
     aioclient_mock.get(DOWNLOAD + "manifest.json", exc=TimeoutError())
     await setup_seen()
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == "v2.3.0"
 
     aioclient_mock.clear_requests()
     aioclient_mock.get(UNIFIED_LATEST, json={"tag_name": TAG, "body": "3.x notes"})
     aioclient_mock.get(DOWNLOAD + "manifest.json", text=json.dumps(_manifest()))
-    await async_update_entity(hass, ENTITY)
+    await async_update_entity(hass, UPDATE_ENTITY)
 
-    assert hass.states.get(ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
+    assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_LATEST_VERSION] == TAG
