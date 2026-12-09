@@ -6,7 +6,7 @@ import asyncio
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import partial
 import logging
 import re
@@ -27,6 +27,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 import homeassistant.util.dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
@@ -66,7 +67,7 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 1
 # GitHub unauthenticated API allows 60 requests/hour per public IP (5,000 with a
 # token); 6h interval = 4 req/day per firmware repo, as responses are shared.
-SCAN_INTERVAL = timedelta(hours=6)
+GITHUB_INTERVAL = timedelta(hours=6)
 
 
 _GITHUB_LATEST = "https://api.github.com/repos/{repo}/releases/latest"
@@ -75,7 +76,7 @@ _GITHUB_DOWNLOAD = "https://github.com/{repo}/releases/download/{tag}/{file}"
 _GITHUB_HEADERS = {"Accept": "application/vnd.github+json"}
 
 # Every device on the same firmware repo asks GitHub the same question, so one
-# response serves them all for this long (well under SCAN_INTERVAL). Without
+# response serves them all for this long (well under GITHUB_INTERVAL). Without
 # it, N devices cost N requests per scan and at startup.
 _GITHUB_CACHE_TTL_S = 3600.0
 
@@ -303,9 +304,6 @@ class OpenDisplayFirmwareUpdateEntity(
 
     _attr_latest_version: str | None = None
     _attr_release_notes: str | None = None
-    should_poll = (
-        True  # override coordinator's should_poll=False; GitHub needs regular polling
-    )
 
     def __init__(self, coordinator, entry: OpenDisplayConfigEntry) -> None:
         """Initialize the entity."""
@@ -371,8 +369,21 @@ class OpenDisplayFirmwareUpdateEntity(
         return self._attr_release_notes
 
     async def async_added_to_hass(self) -> None:
-        """Fetch the latest version immediately on entity load."""
+        """Fetch the latest version now and every GITHUB_INTERVAL while the entity exists.
+
+        A timer rather than polling: HA refreshes a polled entity after each of its
+        service calls, and after an install that refresh can reach this entity once
+        the reload it scheduled has unloaded its entry.
+        """
         await super().async_added_to_hass()
+        await self._async_refresh()
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._async_refresh, GITHUB_INTERVAL, name="firmware release"
+            )
+        )
+
+    async def _async_refresh(self, _now: datetime | None = None) -> None:
         await self.async_update()
         self.async_write_ha_state()
 
