@@ -47,6 +47,7 @@ from opendisplay import (
     BLETimeoutError,
     BuzzerActivateConfig,
     ColorScheme,
+    Device,
     DitherMode,
     FitMode,
     GlobalConfig,
@@ -55,7 +56,6 @@ from opendisplay import (
     NfcNotSupportedError,
     NfcRecordType,
     NfcWriteError,
-    OpenDisplayDevice,
     OpenDisplayError,
     PartialState,
     RefreshMode,
@@ -438,7 +438,7 @@ PROBE_CONNECT_DEADLINE_S = 8.0
 async def _async_connect_and_run(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
-    action: Callable[[OpenDisplayDevice], Awaitable[None]],
+    action: Callable[[Device], Awaitable[None]],
     reraise_ble: bool = False,
     *,
     connect_deadline: float | None = None,
@@ -681,8 +681,8 @@ async def _async_send_image(
             device_id=device_id,
         )
 
-    async def _upload(device: OpenDisplayDevice) -> None:
-        await device.upload_prepared_image(
+    async def _upload(device: Device) -> None:
+        await device.legacy.upload_prepared_image(
             prepared, refresh_mode=refresh_mode, state=state
         )
 
@@ -1096,8 +1096,8 @@ async def _async_activate_led(call: ServiceCall) -> None:
     )
     instance: int = call.data["instance"]
 
-    async def _led(device: OpenDisplayDevice) -> None:
-        await device.activate_led(instance, flash_config)
+    async def _led(device: Device) -> None:
+        await device.legacy.activate_led(instance, flash_config)
 
     await _async_connect_and_run(call.hass, entry, _led)
 
@@ -1119,8 +1119,8 @@ async def _async_activate_buzzer(call: ServiceCall) -> None:
     )
     instance: int = call.data["instance"]
 
-    async def _buzz(device: OpenDisplayDevice) -> None:
-        await device.activate_buzzer(instance, buzz_config)
+    async def _buzz(device: Device) -> None:
+        await device.legacy.activate_buzzer(instance, buzz_config)
 
     await _async_connect_and_run(call.hass, entry, _buzz)
 
@@ -1191,7 +1191,7 @@ async def _async_write_nfc(call: ServiceCall) -> None:
             },
         )
 
-    async def _nfc(device: OpenDisplayDevice) -> None:
+    async def _nfc(device: Device) -> None:
         _LOGGER.debug(
             "%s: writing NFC %s record",
             device_id,
@@ -1199,12 +1199,12 @@ async def _async_write_nfc(call: ServiceCall) -> None:
         )
         try:
             if record_type == "url":
-                await device.write_nfc_url(content)
+                await device.legacy.write_nfc_url(content)
             elif record_type == "text":
-                await device.write_nfc_text(content)
+                await device.legacy.write_nfc_text(content)
             else:  # mime
                 assert effective_mime_type is not None
-                await device.write_nfc_mime(effective_mime_type, content)
+                await device.legacy.write_nfc_mime(effective_mime_type, content)
         except NfcNotSupportedError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -1247,8 +1247,8 @@ async def _async_play_melody(call: ServiceCall) -> None:
         ) from err
     instance: int = call.data["instance"]
 
-    async def _buzz(device: OpenDisplayDevice) -> None:
-        await device.activate_buzzer(instance, buzz_config)
+    async def _buzz(device: Device) -> None:
+        await device.legacy.activate_buzzer(instance, buzz_config)
 
     await _async_connect_and_run(call.hass, entry, _buzz)
 

@@ -37,7 +37,7 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     BLETimeoutError,
-    OpenDisplayDevice,
+    Device,
     OpenDisplayError,
     PartialState,
     RefreshMode,
@@ -329,7 +329,7 @@ class DeliveryManager:
             self._pause_for_auth(start_reauth=False)
             return
 
-        async def _run(device: OpenDisplayDevice) -> None:
+        async def _run(device: Device) -> None:
             # Re-read pending state each invocation: if a WiFi attempt uploaded
             # then failed on resync, the BLE fallback re-runs this and must not
             # re-upload an already-delivered frame (``_drain_upload`` clears it).
@@ -356,11 +356,9 @@ class DeliveryManager:
                 ble_unavailable=lambda: BLEConnectionError("device not connectable"),
             )
 
-    async def _drain_upload(
-        self, device: OpenDisplayDevice, upload: PendingUpload
-    ) -> None:
+    async def _drain_upload(self, device: Device, upload: PendingUpload) -> None:
         """Send the queued prepared image and fire the delivered event."""
-        await device.upload_prepared_image(
+        await device.legacy.upload_prepared_image(
             upload.prepared,
             refresh_mode=upload.refresh_mode,
             state=upload.partial_state,
@@ -377,15 +375,16 @@ class DeliveryManager:
         self._notify_state()
         _LOGGER.info("%s: queued content delivered", self._address)
 
-    async def _drain_resync(self, device: OpenDisplayDevice) -> None:
+    async def _drain_resync(self, device: Device) -> None:
         """Re-read firmware/config over the open link and refresh the cache."""
         # Local import avoids an import cycle (__init__ imports this module).
         from . import _write_cache
 
-        fw = await device.read_firmware_version()
-        is_flex = device.is_flex
-        landing_url = device.landing_url()
-        device_config = device.config
+        legacy = device.legacy
+        fw = await legacy.read_firmware_version()
+        is_flex = legacy.is_flex
+        landing_url = legacy.landing_url()
+        device_config = legacy.config
         if device_config is None:
             return
         runtime = self._entry.runtime_data
