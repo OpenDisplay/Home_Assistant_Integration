@@ -29,8 +29,8 @@ from homeassistant.util.hass_dict import HassKey
 
 from opendisplay import (
     BLETimeoutError,
+    Device,
     OpenDisplayConnectionError,
-    OpenDisplayDevice,
     OpenDisplayTimeoutError,
     connect,
 )
@@ -158,7 +158,7 @@ def record_last_transport(entry: OpenDisplayConfigEntry, transport: str) -> None
 
 
 async def _connect_and_run(
-    action: Callable[[OpenDisplayDevice], Awaitable[None]],
+    action: Callable[[Device], Awaitable[None]],
     encryption_key: bytes | None,
     key_store: EntryKeyStore,
     connect_deadline: float | None,
@@ -190,7 +190,7 @@ async def _connect_and_run(
             raise BLETimeoutError(
                 f"Connecting took longer than {connect_deadline:.0f}s"
             ) from err
-        await action(device.legacy)
+        await action(device)
 
 
 def _known_config(entry: OpenDisplayConfigEntry) -> GlobalConfig | None:
@@ -212,7 +212,7 @@ def _known_config(entry: OpenDisplayConfigEntry) -> GlobalConfig | None:
 async def async_run_with_fallback(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
-    action: Callable[[OpenDisplayDevice], Awaitable[None]],
+    action: Callable[[Device], Awaitable[None]],
     *,
     encryption_key: bytes | None,
     ble_unavailable: Callable[[], BaseException],

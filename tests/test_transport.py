@@ -1,7 +1,7 @@
 """Test the WiFi/BLE transport resolver.
 
 The resolver's connection touchpoints (async_ble_device_from_address and
-OpenDisplayDevice) are patched in the transport module namespace. Everything
+connect) are patched in the transport module namespace. Everything
 else runs against a really-set-up config entry, so the runtime_data fields the
 resolver reads and writes are the real dataclass rather than a stand-in.
 """
@@ -165,7 +165,9 @@ async def test_wifi_preferred_when_fresh(
         )
 
     assert result == TRANSPORT_WIFI
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
     assert "host" in calls[0]
     assert "address" not in calls[0]
     assert len(calls) == 1  # BLE was never attempted
@@ -210,7 +212,9 @@ async def test_wifi_failure_falls_back_to_ble(
 
     assert result == TRANSPORT_BLE
     # The same action ran exactly once, over BLE, after the WiFi attempt raised.
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
     assert entry.runtime_data.last_transport == TRANSPORT_BLE
 
 
@@ -315,7 +319,9 @@ async def test_connect_deadline_does_not_bound_the_action(
         )
 
     assert result == TRANSPORT_BLE
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
 
 
 async def test_the_key_reaches_connect(

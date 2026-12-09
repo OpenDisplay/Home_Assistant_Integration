@@ -511,11 +511,16 @@ async def test_upload_image_invalid_encryption_key_format(
 
 
 @pytest.fixture
-def mock_nfc_write(mock_opendisplay_device: MagicMock) -> Generator[MagicMock]:
-    """Run the service's BLE body against the mocked device, without connecting."""
+def mock_nfc_write(
+    mock_opendisplay_device: MagicMock, mock_opendisplay_connect: MagicMock
+) -> Generator[MagicMock]:
+    """Run the service's BLE body against the mocked device, without connecting.
+
+    The body gets the connected Device; this yields its legacy device mock.
+    """
 
     async def _run(hass, entry, action):
-        return await action(mock_opendisplay_device)
+        return await action(mock_opendisplay_connect.return_value)
 
     with patch("custom_components.opendisplay.services._async_connect_and_run", _run):
         yield mock_opendisplay_device
@@ -818,11 +823,16 @@ async def test_write_nfc_rejected_while_the_device_sleeps(
 
 
 @pytest.fixture
-def mock_connect(mock_opendisplay_device: MagicMock) -> Generator[MagicMock]:
-    """Run a service's BLE body against the mocked device, without connecting."""
+def mock_connect(
+    mock_opendisplay_device: MagicMock, mock_opendisplay_connect: MagicMock
+) -> Generator[MagicMock]:
+    """Run a service's BLE body against the mocked device, without connecting.
+
+    The body gets the connected Device; this yields its legacy device mock.
+    """
 
     async def _run(hass, entry, action):
-        return await action(mock_opendisplay_device)
+        return await action(mock_opendisplay_connect.return_value)
 
     with patch("custom_components.opendisplay.services._async_connect_and_run", _run):
         yield mock_opendisplay_device

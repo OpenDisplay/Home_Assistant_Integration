@@ -34,15 +34,12 @@ from . import (
     make_button_device_config,
 )
 
+# No module constructs OpenDisplayDevice itself: every connection goes through
+# opendisplay.connect(), whose device's ``legacy`` is this class's instance mock,
+# so tests keep asserting on that one mock.
+_DEVICE_CLASS = "opendisplay.OpenDisplayDevice"
 # Every module that imports these by name needs its own patch, since patching
 # the source module would not reach the already-bound references.
-_DEVICE_NAMESPACES = (
-    "custom_components.opendisplay.services.OpenDisplayDevice",
-    "custom_components.opendisplay.transport.OpenDisplayDevice",
-    "custom_components.opendisplay.delivery.OpenDisplayDevice",
-)
-# Modules that connect with opendisplay.connect(). Its device's ``legacy`` is the
-# OpenDisplayDevice mock below, so tests keep asserting on that one mock.
 _CONNECT_NAMESPACES = (
     "custom_components.opendisplay.connect",
     "custom_components.opendisplay.config_flow.connect",
@@ -132,10 +129,7 @@ def mock_opendisplay_device_class(
     device_config: GlobalConfig, is_flex: bool, firmware_version: FirmwareVersion
 ) -> Generator[MagicMock]:
     """Yield the OpenDisplayDevice class mock (for asserting constructor args)."""
-    with (
-        patch(_DEVICE_NAMESPACES[0], autospec=True) as mock_class,
-        _patch_each(_DEVICE_NAMESPACES[1:], new=mock_class),
-    ):
+    with patch(_DEVICE_CLASS, autospec=True) as mock_class:
         mock_device = mock_class.return_value
         mock_device.__aenter__.return_value = mock_device
         mock_device.read_firmware_version.return_value = firmware_version
