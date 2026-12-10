@@ -31,7 +31,10 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY
+from custom_components.opendisplay.const import (
+    CONF_ENCRYPTION_KEY,
+    CONF_RESTORE_SETTINGS,
+)
 from custom_components.opendisplay.update import _install_config, _move_summary_usb
 
 from . import (
@@ -362,6 +365,8 @@ async def test_the_move_installs_over_usb_and_reloads(
     assert mock_install.await_args.kwargs["packages"] == list(PACKAGES.values())
     reload.assert_called_once_with(mock_config_entry.entry_id)
     assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_INSTALLED_VERSION] == TAG
+    # If the settings did not go along, the next setup writes them back.
+    assert mock_config_entry.data[CONF_RESTORE_SETTINGS] is True
 
 
 @pytest.mark.parametrize("ports", [[_port()]])
@@ -385,6 +390,7 @@ async def test_the_move_needs_the_cable_still_in(
 @pytest.mark.parametrize("ports", [[_port()]])
 async def test_a_failed_move_reports_the_librarys_detail(
     hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
     setup_named: Callable[[], Awaitable[None]],
     mock_install: AsyncMock,
 ) -> None:
@@ -402,6 +408,7 @@ async def test_a_failed_move_reports_the_librarys_detail(
 
     assert err.value.translation_key == "firmware_update_failed"
     assert "bootloader" in err.value.translation_placeholders["detail"]
+    assert CONF_RESTORE_SETTINGS not in mock_config_entry.data
 
 
 def test_the_usb_summary_fits() -> None:
@@ -471,6 +478,7 @@ async def test_a_config_that_needs_the_user_is_not_installed(
 @pytest.mark.parametrize("config_entry_data", [{CONF_ENCRYPTION_KEY: ENCRYPTION_KEY}])
 async def test_a_display_with_a_key_moves_without_its_config(
     hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
     setup_named: Callable[[], Awaitable[None]],
     mock_install: AsyncMock,
 ) -> None:
@@ -489,6 +497,8 @@ async def test_a_display_with_a_key_moves_without_its_config(
     install_config.assert_not_called()
     sent = mock_install.await_args.kwargs["packages"]
     assert sent[-1] == AREA_PACKAGES["opendisplay-xiao_nrf52840-usb-2-install.zip"]
+    # Nor written back after it: the key has to be set up again first.
+    assert CONF_RESTORE_SETTINGS not in mock_config_entry.data
 
 
 @pytest.mark.parametrize("ports", [[_port()]])
@@ -525,7 +535,7 @@ def test_drive_data_that_needs_the_user_stays_out_of_the_install(
 ) -> None:
     """The user decides on blocked or untested drive data, after the move."""
     with patch(
-        "custom_components.opendisplay.update.plan_move",
+        "custom_components.opendisplay.repairs.plan_move",
         return_value=_plan(blocked=blocked, untested=untested),
     ):
         assert _install_config(NRF52840_CONFIG, V3_TARGET) is None
@@ -533,7 +543,7 @@ def test_drive_data_that_needs_the_user_stays_out_of_the_install(
 
 def test_the_installed_config_carries_no_secret() -> None:
     """An unclaimed display refuses a record with a key in it as a whole."""
-    with patch("custom_components.opendisplay.update.plan_move", return_value=_plan()):
+    with patch("custom_components.opendisplay.repairs.plan_move", return_value=_plan()):
         config = _install_config(NRF52840_CONFIG, V3_TARGET)
 
     assert config is not None

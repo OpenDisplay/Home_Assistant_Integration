@@ -530,7 +530,8 @@ async def test_a_display_that_lost_its_settings_sets_up_from_the_cache(
         DOMAIN, settings_lost_issue_id(mock_config_entry)
     )
     assert issue is not None
-    assert issue.translation_key == "settings_lost"
+    # Without a key the repair writes the cached settings back (test_restore_settings.py).
+    assert issue.translation_key == "settings_lost_restore"
     assert issue.translation_placeholders == {"name": mock_config_entry.title}
 
 

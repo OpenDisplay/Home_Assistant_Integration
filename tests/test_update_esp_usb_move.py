@@ -37,7 +37,11 @@ from pytest_homeassistant.components.repairs import (
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import ClientSessionGenerator
 
-from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY, DOMAIN
+from custom_components.opendisplay.const import (
+    CONF_ENCRYPTION_KEY,
+    CONF_RESTORE_SETTINGS,
+    DOMAIN,
+)
 from custom_components.opendisplay.update import _esp_move_summary, _move_panel_name
 
 from . import DEVICE_CONFIG, ENCRYPTION_KEY, UPDATE_ENTITY, make_service_info
@@ -321,6 +325,8 @@ async def test_the_move_writes_the_chosen_board(
     assert kwargs["chip_id"] == CHIP
     assert kwargs["writes"][0] == (0, b"n16 image")
     assert hass.states.get(UPDATE_ENTITY).attributes[ATTR_INSTALLED_VERSION] == TAG
+    # If the settings did not go along, the next setup writes them back.
+    assert mock_config_entry.data[CONF_RESTORE_SETTINGS] is True
     # Until the reload finds firmware 3, which removes it.
     issue = issue_registry.async_get_issue(DOMAIN, _issue_id(mock_config_entry))
     assert issue.translation_key == "esp_usb_move"
@@ -400,6 +406,8 @@ async def test_a_display_with_a_key_moves_without_its_config(
     await _move(hass, hass_client, mock_config_entry, N16)
 
     assert mock_install.await_args.kwargs["writes"] == [(0, b"n16 image")]
+    # Nor written back after it: the key has to be set up again first.
+    assert CONF_RESTORE_SETTINGS not in mock_config_entry.data
 
 
 @pytest.mark.parametrize("install_config", [None])
@@ -439,6 +447,7 @@ async def test_a_failed_move_brings_the_repair_back(
     state = hass.states.get(UPDATE_ENTITY)
     assert state.attributes[ATTR_INSTALLED_VERSION] == "2.27.1"
     assert state.attributes[ATTR_IN_PROGRESS] is False
+    assert CONF_RESTORE_SETTINGS not in mock_config_entry.data
 
     # The failed move reloads the entry; the reason stays.
     await hass.config_entries.async_reload(mock_config_entry.entry_id)

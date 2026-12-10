@@ -66,16 +66,18 @@ from opendisplay.models.firmware import (
     firmware_ota_asset,
     firmware_release_repo,
 )
-from opendisplay.models.firmware_form import config_for_firmware
-from opendisplay.panels import PanelDatabase, apply_migration, plan_move
-from opendisplay.setup.configure import strip_secrets
+from opendisplay.panels import PanelDatabase, plan_move
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
 from .ble_lock import ble_connection
-from .const import CONF_GITHUB_TOKEN, DOMAIN
+from .const import CONF_GITHUB_TOKEN, CONF_RESTORE_SETTINGS, DOMAIN
 from .entity import OpenDisplayEntity
 from .keystore import EntryKeyStore
-from .repairs import async_esp_usb_move_error, async_update_esp_usb_move_issue
+from .repairs import (
+    async_esp_usb_move_error,
+    async_update_esp_usb_move_issue,
+    settings_for_firmware as _install_config,
+)
 from .usb_move import HomeAssistantUsbPorts, async_find_usb_port, chip_id, owns_port
 
 if TYPE_CHECKING:
@@ -332,24 +334,6 @@ def _move_panel_name(
         return None
     entry = database.entry_for(plan.panel_ic_type, plan.target_class)
     return entry.name if entry is not None else f"0x{plan.panel_ic_type:04X}"
-
-
-def _install_config(
-    config: GlobalConfig, firmware: FirmwareVersion
-) -> GlobalConfig | None:
-    """Return the config to install with ``firmware``, or None when it needs the user.
-
-    The display's config planned for the new firmware (drive data for its panel) and
-    without secrets, which an unclaimed display refuses as a whole. Blocked or untested
-    drive data is left to the user. Loads the panel database: run it in the executor.
-    """
-    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
-    if plan.blocked or plan.needs_confirmation:
-        return None
-    clean = strip_secrets(config)
-    return config_for_firmware(
-        apply_migration(clean, plan) if plan.needed else clean, firmware
-    )
 
 
 def _package_with_config(
@@ -808,6 +792,7 @@ class OpenDisplayFirmwareUpdateEntity(
                     packages=packages,
                     on_progress=_on_progress,
                 )
+            self._async_mark_restore()
         except UsbInstallError as err:
             detail = str(err)
         except TimeoutError:
@@ -856,6 +841,18 @@ class OpenDisplayFirmwareUpdateEntity(
             tag,
         )
         return [*packages[:-1], last]
+
+    @callback
+    def _async_mark_restore(self) -> None:
+        """Have the next setup write the cached settings back if the move lost them.
+
+        Not for a display with a key: it comes back unclaimed, and the key has to be
+        set up again first (the settings_lost repair explains).
+        """
+        if _get_encryption_key(self._entry) is None:
+            self.hass.config_entries.async_update_entry(
+                self._entry, data={**self._entry.data, CONF_RESTORE_SETTINGS: True}
+            )
 
     async def _async_config_to_install(self, tag: str) -> GlobalConfig | None:
         """Return the config a USB install of ``tag`` may carry, or None.
@@ -928,6 +925,7 @@ class OpenDisplayFirmwareUpdateEntity(
                     chip_id=self._chip_id,
                     on_progress=_on_progress,
                 )
+            self._async_mark_restore()
         except UsbInstallError as err:
             detail = str(err)
         except TimeoutError:

@@ -632,6 +632,28 @@
           "move_started": "The move of {name} has started. Follow it on its firmware update entity. This repair goes away once {name} runs firmware 3; if the move fails, it shows why."
         }
       }
+    },
+    "settings_lost_restore": {
+      "title": "{name} lost its settings in the move to firmware 3",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore the settings of {name}",
+            "description": "{name} now runs firmware 3, but the move over USB erased its settings, so it draws nothing. Home Assistant saved them before the move.\n\nHome Assistant writes the saved settings back to {name}, with the drive data for its panel ({panel}), and reads them back to check. Its key, WiFi password and FindMy keys are not part of them: set those again afterwards if it had them.\n\nKeep {name} awake and in range. Some panels redraw for about 30 seconds after the write."
+          },
+          "confirm_untested": {
+            "title": "Restore the settings of {name} with untested drive data",
+            "description": "{name} now runs firmware 3, but the move over USB erased its settings, so it draws nothing. Home Assistant saved them before the move.\n\nHome Assistant writes the saved settings back to {name}, with the drive data for its panel ({panel}), and reads them back to check. Its key, WiFi password and FindMy keys are not part of them: set those again afterwards if it had them.\n\nKeep {name} awake and in range. Some panels redraw for about 30 seconds after the write.\n\n**Untested:** this drive data repeats what firmware 2.x sent to this panel, but nobody has watched it draw on firmware 3 yet. If the picture looks wrong afterwards, report it."
+          }
+        },
+        "error": {
+          "cannot_connect": "Could not reach the display. Wake it and try again.",
+          "write_failed": "The settings could not be written, or they did not read back as written."
+        },
+        "abort": {
+          "restore_blocked": "Home Assistant cannot restore the settings: {reason}"
+        }
+      }
     }
   }
 }

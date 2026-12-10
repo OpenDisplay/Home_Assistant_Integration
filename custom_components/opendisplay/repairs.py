@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Sequence
 import contextlib
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,15 @@ import voluptuous as vol
 from opendisplay import OpenDisplayError, connect
 from opendisplay.models.config import GlobalConfig
 from opendisplay.models.config_json import config_to_json
-from opendisplay.panels import MigrationPlan, PanelDatabase, PanelEntry, apply_migration
+from opendisplay.models.firmware import FirmwareVersion
+from opendisplay.models.firmware_form import config_for_firmware
+from opendisplay.panels import (
+    MigrationPlan,
+    PanelDatabase,
+    PanelEntry,
+    apply_migration,
+    plan_move,
+)
 from opendisplay.setup.configure import (
     ConfigMismatchError,
     strip_secrets,
@@ -162,6 +171,70 @@ async def async_migrate(hass: HomeAssistant, entry: OpenDisplayConfigEntry) -> P
     return backup
 
 
+def settings_for_firmware(
+    config: GlobalConfig, firmware: FirmwareVersion, *, accept_untested: bool = False
+) -> GlobalConfig | None:
+    """Return a 2.x display's ``config`` as firmware 3 takes it, or None when it needs the user.
+
+    Planned for ``firmware`` (drive data for its panel) and without secrets, which an
+    unclaimed display refuses as a whole. Blocked drive data, and untested drive data
+    unless ``accept_untested``, is left to the user. Loads the panel database: run it in
+    the executor.
+    """
+    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
+    if plan.blocked or (plan.needs_confirmation and not accept_untested):
+        return None
+    clean = strip_secrets(config)
+    return config_for_firmware(
+        apply_migration(clean, plan) if plan.needed else clean, firmware
+    )
+
+
+async def async_plan_restore(
+    hass: HomeAssistant, entry: OpenDisplayConfigEntry
+) -> MigrationPlan:
+    """Return what the cached config needs for the firmware the display runs."""
+    runtime = entry.runtime_data
+    database = await hass.async_add_executor_job(PanelDatabase.load)
+    return plan_move(runtime.device_config, database, firmware=runtime.firmware)
+
+
+async def async_restore_settings(
+    hass: HomeAssistant, entry: OpenDisplayConfigEntry, *, accept_untested: bool = False
+) -> bool:
+    """Write the cached config to a display that has none; return whether it was written.
+
+    The display came back from a move over USB without its settings, unclaimed, so it
+    takes a config without a key (SECURITY_V2 § 10.4). A display that has a config is
+    left alone.
+
+    Raises:
+        MigrationUnavailableError: The display did not answer.
+        MigrationFailedError: The config needs the user, or did not read back.
+
+    """
+    async with _async_connected(hass, entry) as device:
+        if device.config.cached is not None:
+            return False
+        config = await hass.async_add_executor_job(
+            partial(
+                settings_for_firmware,
+                entry.runtime_data.device_config,
+                device.profile.firmware,
+                accept_untested=accept_untested,
+            )
+        )
+        if config is None:
+            raise MigrationFailedError(
+                "the drive data for its panel needs your confirmation"
+            )
+        try:
+            await write_and_verify(device, config)
+        except (ConfigMismatchError, OpenDisplayError, TimeoutError) as err:
+            raise MigrationFailedError(str(err)) from err
+    return True
+
+
 _NEEDS_MIGRATION_PREFIX = "needs_migration_"
 
 
@@ -205,20 +278,23 @@ def async_update_settings_lost_issue(
 ) -> None:
     """Raise the issue while the display has no config, and remove it after.
 
-    A 2.x nRF52840 moved to firmware 3 over USB loses its config (the 2.x settings area
-    overlaps the new one). The entry keeps running on the config Home Assistant cached.
+    A display moved to firmware 3 over USB can lose its config. The entry keeps running
+    on the config Home Assistant cached, which the fix flow writes back. Not for an
+    entry with a key: the display came back unclaimed, and the key has to be set up
+    again first, so the issue only explains.
     """
     issue_id = settings_lost_issue_id(entry)
     if not settings_lost:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
+    restorable = not entry.data.get(CONF_ENCRYPTION_KEY)
     ir.async_create_issue(
         hass,
         DOMAIN,
         issue_id,
-        is_fixable=False,
+        is_fixable=restorable,
         severity=ir.IssueSeverity.ERROR,
-        translation_key="settings_lost",
+        translation_key="settings_lost_restore" if restorable else "settings_lost",
         translation_placeholders={"name": entry.title},
         data={"entry_id": entry.entry_id},
     )
@@ -265,6 +341,68 @@ class KeyRotatedRepairFlow(RepairsFlow):
                 "name": entry.title,
                 "key": entry.data.get(CONF_ENCRYPTION_KEY, ""),
             },
+        )
+
+
+class RestoreSettingsRepairFlow(RepairsFlow):
+    """Write the cached settings back to a display that lost them in a move."""
+
+    def __init__(self, entry_id: str) -> None:
+        """Remember which entry's display to restore."""
+        self._entry_id = entry_id
+        self._placeholders: dict[str, str] = {}
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Plan the cached settings for the display's firmware and show the step."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            return self.async_create_entry(data={})
+        plan = await async_plan_restore(self.hass, entry)
+        if plan.blocked:
+            return self.async_abort(
+                reason="restore_blocked",
+                description_placeholders={"reason": plan.reason},
+            )
+        self._placeholders = {"name": entry.title, "panel": _panel_name(plan)}
+        if plan.needs_confirmation:
+            return await self.async_step_confirm_untested()
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Write the settings once the user confirms."""
+        return await self._async_write("confirm", user_input, accept_untested=False)
+
+    async def async_step_confirm_untested(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Write settings with drive data nobody has watched draw on this panel yet."""
+        return await self._async_write(
+            "confirm_untested", user_input, accept_untested=True
+        )
+
+    async def _async_write(
+        self, step_id: str, user_input: dict[str, Any] | None, *, accept_untested: bool
+    ) -> RepairsFlowResult:
+        errors: dict[str, str] = {}
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if user_input is not None and entry is not None:
+            try:
+                await async_restore_settings(
+                    self.hass, entry, accept_untested=accept_untested
+                )
+            except MigrationUnavailableError:
+                errors["base"] = "cannot_connect"
+            except MigrationFailedError:
+                errors["base"] = "write_failed"
+            else:
+                self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_create_entry(data={})
+        return self.async_show_form(
+            step_id=step_id, description_placeholders=self._placeholders, errors=errors
         )
 
 
@@ -473,6 +611,8 @@ async def async_create_fix_flow(
     entry_id = str(data["entry_id"])
     if issue_id.startswith(_NEEDS_MIGRATION_PREFIX):
         return NeedsMigrationRepairFlow(entry_id)
+    if issue_id.startswith(_SETTINGS_LOST_PREFIX):
+        return RestoreSettingsRepairFlow(entry_id)
     if issue_id.startswith(_ESP_USB_MOVE_PREFIX):
         boards = [
             (str(board), str(label)) for board, label in json.loads(str(data["boards"]))
