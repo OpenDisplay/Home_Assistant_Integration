@@ -32,6 +32,7 @@ Each device is set up over Bluetooth and appears with:
 | **Display content** | an image entity showing the last frame sent, or the one queued for a sleeping tag |
 | **Sensors** | temperature, humidity (on tags with an SHT40), battery level and voltage, signal strength, last seen |
 | **Buttons and touch** | event entities for physical buttons and touch controllers |
+| **Wake and sleep** | on deep-sleeping tags, a last wake sensor (why the tag woke), a next wake sensor, and wake and sleep events; firmware that publishes wake info (OpenDisplay structs 2.16) gives the exact cause and timing |
 | **Firmware** | an update entity that flashes new firmware over Bluetooth |
 | **Status** | whether the device is in Bluetooth range, whether content is waiting to be delivered, and whether WiFi delivery is in use |
 
