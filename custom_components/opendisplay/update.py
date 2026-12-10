@@ -54,13 +54,20 @@ from opendisplay.firmware import (
     update as firmware_update,
 )
 from opendisplay.firmware.download import DownloadError, ReleaseDownloader
+from opendisplay.firmware.install_config import (
+    factory_config_record,
+    nrf_package_with_record,
+)
+from opendisplay.firmware.releases import FactoryConfigArea
 from opendisplay.models.enums import ICType
 from opendisplay.models.firmware import (
     FirmwareVersion,
     firmware_ota_asset,
     firmware_release_repo,
 )
-from opendisplay.panels import PanelDatabase, plan_move
+from opendisplay.models.firmware_form import config_for_firmware
+from opendisplay.panels import PanelDatabase, apply_migration, plan_move
+from opendisplay.setup.configure import strip_secrets
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
 from .ble_lock import ble_connection
@@ -215,8 +222,8 @@ _MOVE_SUMMARY = (
 )
 _MOVE_SUMMARY_USB = (
     "This moves the display to firmware 3 over USB: plug it into Home Assistant or an "
-    "ESPHome USB serial proxy first. The move erases its settings; a repair under "
-    "Settings → Repairs then covers restoring them ({panel_name})."
+    "ESPHome USB serial proxy first. Its settings go along where they can, else a "
+    "repair under Settings → Repairs covers them ({panel_name})."
 )
 _USB_SERIAL_DFU: Final = "adafruit-serial-dfu"
 
@@ -232,6 +239,9 @@ class _MoveOffer:
     ]  # the release files the manifest names for this chip, in order
     over_usb: bool = (
         False  # the files are a USB serial DFU install, not a Bluetooth update
+    )
+    config_area: FactoryConfigArea | None = (
+        None  # where the install may carry the config
     )
 
 
@@ -271,6 +281,37 @@ def _move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | N
     if not plan.needed or plan.blocked or plan.entry is None:
         return None
     return plan.entry.name
+
+
+def _install_config(
+    config: GlobalConfig, firmware: FirmwareVersion
+) -> GlobalConfig | None:
+    """Return the config to install with ``firmware``, or None when it needs the user.
+
+    The display's config planned for the new firmware (drive data for its panel) and
+    without secrets, which an unclaimed display refuses as a whole. Blocked or untested
+    drive data is left to the user. Loads the panel database: run it in the executor.
+    """
+    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
+    if plan.blocked or plan.needs_confirmation:
+        return None
+    clean = strip_secrets(config)
+    return config_for_firmware(
+        apply_migration(clean, plan) if plan.needed else clean, firmware
+    )
+
+
+def _package_with_config(
+    package: bytes, area: FactoryConfigArea, config: GlobalConfig
+) -> bytes | None:
+    """Return the step-2 package carrying ``config`` at ``area``, or None if it cannot."""
+    try:
+        return nrf_package_with_record(
+            package, area, factory_config_record(config, area.size)
+        )
+    except ValueError as err:
+        _LOGGER.warning("The config cannot go along with the firmware: %s", err)
+        return None
 
 
 def _tag_firmware(tag: str) -> FirmwareVersion | None:
@@ -540,7 +581,8 @@ class OpenDisplayFirmwareUpdateEntity(
             _move_panel_name, self._entry.runtime_data.device_config, firmware
         )
         if panel is not None:
-            self._move_offer = _MoveOffer(tag, panel, files, over_usb)
+            area = board.usb_install_factory_config if over_usb else None
+            self._move_offer = _MoveOffer(tag, panel, files, over_usb, area)
 
     async def _async_apply_move(self, release: dict[str, Any]) -> bool:
         """Offer ``release`` as the move to firmware 3; return whether it is offered."""
@@ -649,6 +691,7 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_domain=DOMAIN, translation_key="usb_not_connected"
             )
         packages = [await self._fetch_image(tag, name) for name in offer.files]
+        packages = await self._async_with_install_config(tag, offer, packages)
         self._installing = True
         self._attr_in_progress = True
         self.async_write_ha_state()
@@ -691,6 +734,43 @@ class OpenDisplayFirmwareUpdateEntity(
         _LOGGER.info("%s: moved to firmware %s over USB", self._ble_address, tag)
         self._attr_installed_version = tag
         self.async_write_ha_state()
+
+    async def _async_with_install_config(
+        self, tag: str, offer: _MoveOffer, packages: list[bytes]
+    ) -> list[bytes]:
+        """Return the packages with the display's config in the last one, where it can go.
+
+        Firmware 3's first boot stores a config the USB install carries and skips claim
+        mode (Firmware_Unified 3.4, ``factory_config``), so the display comes back set up.
+        Not for a display with a key: it would come back unclaimed, with a stale key
+        here. Not either when the release has no area or the config needs the user (see
+        ``_install_config``): then the settings are lost and the repair says so.
+        """
+        area = offer.config_area
+        firmware = _tag_firmware(tag)
+        if (
+            area is None
+            or area.image_base is None
+            or firmware is None
+            or _get_encryption_key(self._entry) is not None
+        ):
+            return packages
+        config = await self.hass.async_add_executor_job(
+            _install_config, self._entry.runtime_data.device_config, firmware
+        )
+        if config is None:
+            return packages
+        last = await self.hass.async_add_executor_job(
+            _package_with_config, packages[-1], area, config
+        )
+        if last is None:
+            return packages
+        _LOGGER.info(
+            "%s: the display's config goes along with firmware %s",
+            self._ble_address,
+            tag,
+        )
+        return [*packages[:-1], last]
 
     async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""
