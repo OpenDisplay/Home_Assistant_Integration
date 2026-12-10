@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "No se especificaron dispositivos objetivo."
     },
+    "settings_lost": {
+      "message": "{name} perdió su configuración al pasar al firmware 3 y no muestra nada. Ver su reparación en Configuración > Reparaciones."
+    },
     "setup_connection_error": {
       "message": "Error al conectar con el dispositivo OpenDisplay: {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "La URL `{url}` no está permitida. Agrégala a `allowlist_external_urls` en configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "La pantalla no está conectada por USB. Conectarla a Home Assistant o a un proxy serial USB ESPHome y comenzar la actualización de nuevo."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} no puede dibujar su panel"
+    },
+    "settings_lost": {
+      "description": "{name} ahora ejecuta firmware 3, pero la transferencia por USB borró su configuración, por lo que no muestra nada. Home Assistant sigue funcionando con la configuración guardada.\n\nConfigurar la pantalla nuevamente con el sitio web de OpenDisplay o la CLI (`opendisplay migrate --from-backup` usa una configuración guardada), luego recargar la integración. Esta reparación desaparece una vez que la pantalla tenga su configuración nuevamente.",
+      "title": "{name} perdió su configuración al pasar al firmware 3"
     }
   },
   "options": {

@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "Keine Zielgeräte angegeben."
     },
+    "settings_lost": {
+      "message": "{name} hat seine Einstellungen beim Wechsel zu Firmware 3 verloren und zeigt nichts an. Reparatur unter Einstellungen > Reparaturen ansehen."
+    },
     "setup_connection_error": {
       "message": "Verbindung zum OpenDisplay-Gerät fehlgeschlagen: {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` ist nicht erlaubt. In `allowlist_external_urls` in configuration.yaml hinzufügen."
+    },
+    "usb_not_connected": {
+      "message": "Das Display ist nicht per USB verbunden. An Home Assistant oder einen ESPHome USB-Serienproxy anschließen und das Update erneut starten."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} kann sein Panel nicht zeichnen"
+    },
+    "settings_lost": {
+      "description": "{name} läuft jetzt mit Firmware 3, aber der Wechsel über USB hat die Einstellungen gelöscht, daher zeigt es nichts an. Home Assistant arbeitet weiterhin mit den gespeicherten Einstellungen.\n\nDas Display erneut über die OpenDisplay-Website oder die CLI konfigurieren (`opendisplay migrate --from-backup` verwendet eine gespeicherte Konfiguration), dann die Integration neu laden. Diese Reparatur verschwindet, sobald das Display seine Einstellungen wieder hat.",
+      "title": "{name} hat seine Einstellungen beim Wechsel zu Firmware 3 verloren"
     }
   },
   "options": {

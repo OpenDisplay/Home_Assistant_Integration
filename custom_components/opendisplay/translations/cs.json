@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "Nebyly specifikovány cílové zařízení."
     },
+    "settings_lost": {
+      "message": "{name} při přechodu na firmware 3 ztratil svá nastavení a nic nezobrazuje. Oprava je k dispozici v Nastavení > Opravy."
+    },
     "setup_connection_error": {
       "message": "Nepodařilo se připojit k zařízení OpenDisplay: {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` není povolena. Přidejte ji do `allowlist_external_urls` v configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Displej není připojen přes USB. Připojte jej k Home Assistant nebo k ESPHome USB sériovému proxy a spusťte aktualizaci znovu."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} nemůže zobrazit svůj panel"
+    },
+    "settings_lost": {
+      "description": "{name} nyní běží na firmware 3, ale přenos přes USB vymazal jeho nastavení, takže nic nezobrazuje. Home Assistant pokračuje v práci s uloženými nastaveními.\n\nZnovu nakonfigurujte displej pomocí webu OpenDisplay nebo CLI (`opendisplay migrate --from-backup` použije uloženou konfiguraci), poté integraci znovu načtěte. Tato oprava zmizí, jakmile bude displej opět nastaven.",
+      "title": "{name} při přechodu na firmware 3 ztratil svá nastavení"
     }
   },
   "options": {

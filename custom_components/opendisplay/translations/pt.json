@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "Nenhum dispositivo alvo especificado."
     },
+    "settings_lost": {
+      "message": "{name} perdeu as suas definições na atualização para o firmware 3 e não apresenta nada. Verifique a reparação em Definições > Reparações."
+    },
     "setup_connection_error": {
       "message": "Falha ao ligar ao dispositivo OpenDisplay: {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` não é permitida. Adicionar a `allowlist_external_urls` no configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "O display não está ligado por USB. Ligue-o ao Home Assistant ou a um proxy USB serial ESPHome e inicie a atualização novamente."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} não consegue desenhar o seu painel"
+    },
+    "settings_lost": {
+      "description": "{name} agora corre o firmware 3, mas a transferência por USB apagou as suas definições, por isso não apresenta nada. O Home Assistant continua a funcionar com as definições guardadas.\n\nConfigure novamente o display com o website OpenDisplay ou a CLI (`opendisplay migrate --from-backup` usa uma configuração guardada), depois recarregue a integração. Esta reparação desaparece assim que o display tiver as suas definições novamente.",
+      "title": "{name} perdeu as suas definições na atualização para o firmware 3"
     }
   },
   "options": {

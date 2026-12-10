@@ -280,6 +280,10 @@
       "out": "5e2456ad2a50",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "d3f298752d88",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "55e50ef57968",
       "src": "7cd20d347119"
@@ -295,6 +299,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "4f1612b673a0",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "ada2dc7c95bc",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "28c668dcb204",
@@ -343,6 +351,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "61b9701591f6",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "03a38c4cbba9",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "6396af57b63c",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "f4064970f630",
@@ -1242,6 +1258,10 @@
       "out": "1937c120929b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "2641e22bc3de",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "9d82175b2a78",
       "src": "7cd20d347119"
@@ -1257,6 +1277,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "fbd45bf5d464",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "641f9236ae88",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "b81fbefc1b8f",
@@ -1305,6 +1329,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "d234c3eec99d",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "ce157230c75e",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "e1f85c86bf81",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "f407ac69b8bd",
@@ -2204,6 +2236,10 @@
       "out": "6e6821bc84e0",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "f1d3b135a38f",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "27a498ee0cdb",
       "src": "7cd20d347119"
@@ -2219,6 +2255,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "fdebaa8d51f1",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "abef2c05dcf3",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "d4d5d5eac4ba",
@@ -2267,6 +2307,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "731251c595a4",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "dc9d950b2bb0",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "2b4223450d39",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "b91e673e4faf",
@@ -3166,6 +3214,10 @@
       "out": "1fb3bf9319c3",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "40b2da5f28e6",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "c2d024c8e864",
       "src": "7cd20d347119"
@@ -3181,6 +3233,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "b1f7216a69d7",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "fa9276ac4a48",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "a66fbd2ee502",
@@ -3229,6 +3285,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "c93e269a7e09",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "1f9fbc3e8069",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "3b81f831b495",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "3300b9e0cebf",
@@ -4128,6 +4192,10 @@
       "out": "458896e84018",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "7f0f0fb8aba5",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "cac0e73eaa21",
       "src": "7cd20d347119"
@@ -4143,6 +4211,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "4d728bd5af6b",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "42b47672eb06",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "ac88d8de7326",
@@ -4191,6 +4263,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "e7c16534795f",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "4fe2b3ea0bfb",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "a8a1e677879e",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "179c008aff1b",
@@ -5090,6 +5170,10 @@
       "out": "ab7b84944fc6",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "51b1449a708b",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "168f922d24d9",
       "src": "7cd20d347119"
@@ -5105,6 +5189,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "ba50f1abf1df",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "e4193b3a7593",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "03cd94a303b6",
@@ -5153,6 +5241,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "eb4e3e677c6c",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "c0d0183e1c7e",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "5f84ec6c668d",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "43e2e40d805c",
@@ -6052,6 +6148,10 @@
       "out": "9753955e1882",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "3736f2b45046",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "7c384e28b60a",
       "src": "7cd20d347119"
@@ -6067,6 +6167,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "6ee8fc0b163f",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "eb3866ea95a6",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "f68d34e9d07d",
@@ -6115,6 +6219,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "164031c3f94b",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "a2d91357c46f",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "eec643caa116",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "c908f1878f2b",
@@ -7014,6 +7126,10 @@
       "out": "82b619c1673b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "41b3bd4978cc",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "8a5d15313b15",
       "src": "7cd20d347119"
@@ -7029,6 +7145,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "ff9646286a09",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "0a4b4e769748",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "50e74b6a1894",
@@ -7077,6 +7197,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "50c56c0f57f2",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "0362811b1aeb",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "9d02710931d6",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "ae0e734c291f",
@@ -7976,6 +8104,10 @@
       "out": "82b619c1673b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "bc55b14bf996",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "4e2275bf5f39",
       "src": "7cd20d347119"
@@ -7991,6 +8123,10 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "7a9528bffb26",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "6b89045cb9dc",
+      "src": "6b2d385a3e03"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "28e3705e08a4",
@@ -8039,6 +8175,14 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "be594d277967",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "b88c3be24983",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "0d1e3d495da0",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "b3fa9ef0928e",

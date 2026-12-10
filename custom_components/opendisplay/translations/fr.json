@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "Aucun appareil cible spécifié."
     },
+    "settings_lost": {
+      "message": "{name} a perdu ses paramètres lors de la migration vers le firmware 3 et n'affiche rien. Voir sa réparation dans Paramètres > Réparations."
+    },
     "setup_connection_error": {
       "message": "Échec de la connexion à l'appareil OpenDisplay : {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "L’URL `{url}` n’est pas autorisée. L’ajouter à `allowlist_external_urls` dans configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "L'écran n'est pas connecté par USB. Le brancher à Home Assistant ou à un proxy série USB ESPHome et relancer la mise à jour."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} ne peut pas afficher son panneau"
+    },
+    "settings_lost": {
+      "description": "{name} utilise maintenant le firmware 3, mais la migration par USB a effacé ses paramètres, donc il n'affiche rien. Home Assistant continue de fonctionner avec les paramètres enregistrés.\n\nReconfigurer l'écran via le site OpenDisplay ou la CLI (`opendisplay migrate --from-backup` utilise une config sauvegardée), puis recharger l'intégration. Cette réparation disparaît une fois que l'écran a ses paramètres à nouveau.",
+      "title": "{name} a perdu ses paramètres lors de la migration vers le firmware 3"
     }
   },
   "options": {

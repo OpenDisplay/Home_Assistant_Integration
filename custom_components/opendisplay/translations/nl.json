@@ -200,6 +200,9 @@
     "no_targets_specified": {
       "message": "Geen doelapparaten opgegeven."
     },
+    "settings_lost": {
+      "message": "{name} is zijn instellingen kwijtgeraakt bij de overstap naar firmware 3 en zou niets tekenen. Zie de reparatie onder Instellingen > Reparaties."
+    },
     "setup_connection_error": {
       "message": "Verbinding met het OpenDisplay-apparaat mislukt: {error}"
     },
@@ -211,6 +214,9 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` is niet toegestaan. Voeg deze toe aan `allowlist_external_urls` in configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Het display is niet via USB verbonden. Sluit het aan op Home Assistant of op een ESPHome USB-seriële proxy en start de update opnieuw."
     }
   },
   "issues": {
@@ -247,6 +253,10 @@
         }
       },
       "title": "{name} kan zijn paneel niet tekenen"
+    },
+    "settings_lost": {
+      "description": "{name} draait nu firmware 3, maar de overstap via USB heeft de instellingen gewist, dus het tekent niets. Home Assistant blijft werken met de opgeslagen instellingen.\n\nConfigureer het display opnieuw via de OpenDisplay-website of de CLI (`opendisplay migrate --from-backup` gebruikt een opgeslagen configuratie), en laad de integratie opnieuw. Deze reparatie verdwijnt zodra het display zijn instellingen weer heeft.",
+      "title": "{name} is zijn instellingen kwijtgeraakt bij de overstap naar firmware 3"
     }
   },
   "options": {
