@@ -312,15 +312,26 @@ def _move_candidate(firmware: FirmwareVersion) -> bool:
     return firmware["major"] == 2
 
 
-def _move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | None:
-    """Return the panel the repair will add drive data for after the move to ``firmware``.
+def _move_panel_name(
+    config: GlobalConfig, firmware: FirmwareVersion, *, drive_data_kept: bool = False
+) -> str | None:
+    """Return the display's panel for the move to ``firmware``, or None to not offer it.
 
-    None when it could not. Loads the panel database from disk: run it in the executor.
+    Normally the panel the repair adds drive data for after the move. With
+    ``drive_data_kept`` (over USB, where the config goes along or is set up again) a
+    config that already has drive data moves as well. Loads the panel database from
+    disk: run it in the executor.
     """
-    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
-    if not plan.needed or plan.blocked or plan.entry is None:
+    database = PanelDatabase.load()
+    plan = plan_move(config, database, firmware=firmware)
+    if plan.blocked:
         return None
-    return plan.entry.name
+    if plan.needed:
+        return plan.entry.name if plan.entry is not None else None
+    if not drive_data_kept or plan.panel_ic_type is None:
+        return None
+    entry = database.entry_for(plan.panel_ic_type, plan.target_class)
+    return entry.name if entry is not None else f"0x{plan.panel_ic_type:04X}"
 
 
 def _install_config(
@@ -644,7 +655,12 @@ class OpenDisplayFirmwareUpdateEntity(
         else:
             return
         panel = await self.hass.async_add_executor_job(
-            _move_panel_name, self._entry.runtime_data.device_config, firmware
+            partial(
+                _move_panel_name,
+                self._entry.runtime_data.device_config,
+                firmware,
+                drive_data_kept=over_usb,
+            )
         )
         if panel is not None:
             self._move_offer = _MoveOffer(tag, panel, files, over_usb, area, esp_boards)

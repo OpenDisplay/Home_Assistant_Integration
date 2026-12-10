@@ -38,7 +38,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY, DOMAIN
-from custom_components.opendisplay.update import _esp_move_summary
+from custom_components.opendisplay.update import _esp_move_summary, _move_panel_name
 
 from . import DEVICE_CONFIG, ENCRYPTION_KEY, UPDATE_ENTITY, make_service_info
 
@@ -264,6 +264,7 @@ async def test_the_move_is_offered_as_a_repair(
     setup_esp: None,
     mock_config_entry: MockConfigEntry,
     issue_registry: ir.IssueRegistry,
+    mock_panel_name: MagicMock,
 ) -> None:
     """The update shows firmware 3 without Install; the repair starts the move."""
     state = hass.states.get(UPDATE_ENTITY)
@@ -276,6 +277,7 @@ async def test_the_move_is_offered_as_a_repair(
     assert issue is not None
     assert issue.is_fixable
     assert issue.translation_key == "esp_usb_move"
+    assert mock_panel_name.call_args.kwargs == {"drive_data_kept": True}
 
 
 def test_the_esp_summary_fits() -> None:
@@ -554,3 +556,48 @@ async def test_on_firmware_3_the_repair_is_gone(
     await setup_entry()
 
     assert issue_registry.async_get_issue(DOMAIN, _issue_id(mock_config_entry)) is None
+
+
+def _plan(**fields: Any) -> MagicMock:
+    plan = MagicMock(
+        needed=False, blocked=False, entry=None, panel_ic_type=0x0023, target_class=1
+    )
+    for name, value in fields.items():
+        setattr(plan, name, value)
+    return plan
+
+
+def _database(name: str = "Spectra 800x480") -> MagicMock:
+    entry = MagicMock()
+    entry.name = name
+    database = MagicMock()
+    database.entry_for.return_value = entry
+    return database
+
+
+@pytest.mark.parametrize(
+    ("plan", "drive_data_kept", "expected"),
+    [
+        (_plan(), True, "Spectra 800x480"),
+        (_plan(), False, None),
+        (_plan(blocked=True), True, None),
+    ],
+    ids=["has-drive-data-usb", "has-drive-data-bluetooth", "blocked"],
+)
+def test_a_config_with_drive_data_moves_over_usb(
+    plan: MagicMock, drive_data_kept: bool, expected: str | None
+) -> None:
+    """Over USB a 2.x config that already has drive data moves as it is.
+
+    Over Bluetooth the move is offered only where the repair after it adds drive data.
+    """
+    with (
+        patch("custom_components.opendisplay.update.plan_move", return_value=plan),
+        patch(
+            "custom_components.opendisplay.update.PanelDatabase.load",
+            return_value=_database(),
+        ),
+    ):
+        assert (
+            _move_panel_name(S3_CONFIG, V2, drive_data_kept=drive_data_kept) == expected
+        )
