@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.3.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.2.0...4.3.0) (2026-12-10)
+
+
+### Features
+
+* keep a display's settings when it moves to firmware 3 over USB ([ce939ef](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ce939effeafa45a834e4b0af47ce0e9ca18fc835))
+* move a 2.x ESP32 display to firmware 3 over USB ([cbef7f3](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/cbef7f3e76daee0b547a927617b71410fc7e339c))
+* move a 2.x nRF52840 display to firmware 3 over USB ([98a99e6](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/98a99e639328dd8db5cc651039e409d28c514400))
+* restore a display's settings after a move over USB lost them ([c7b4e0e](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/c7b4e0e8950eb05cfb665e352534b407c5b1aed7))
+
+
+### Bug Fixes
+
+* let a display draw at once after its settings are restored ([b9298e1](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/b9298e1cdeae44ab2bd108148ca1dd3c2b4ab50f))
+* offer the USB move to firmware 3 when the config has drive data ([b9ad6bb](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/b9ad6bb3dc56150f5ca43ae392d972e374e3683d))
+* require py-opendisplay 8.14.1 for USB moves through an ESPHome proxy ([48df948](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/48df948a0484f1054ce01fb2e6dfa8aa2a34b3ad))
+* set up a display without a config instead of crashing ([ae2ce95](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ae2ce956c614f433ef4916c34ab1a2aa19a380df))
+
 ## [4.2.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.1...4.2.0) (2026-12-09)
 
 
