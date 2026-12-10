@@ -1,6 +1,7 @@
 """Integration for OpenDisplay BLE e-paper displays."""
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, field
 import logging
@@ -125,6 +126,10 @@ class OpenDisplayRuntimeData:
     # The drive mode the "Display mode" select picked for uploads (select.py); None
     # is the default, the ordinary upload path. A service call can override it.
     drive_mode: str | None = None
+    # Starts the move of a 2.x ESP32 display to firmware 3 over USB with the board and
+    # port the repair flow asked for; returns whether it started. Set by the update
+    # entity while it offers that move (update.py), else None.
+    start_esp_usb_move: Callable[[str, str], bool] | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]

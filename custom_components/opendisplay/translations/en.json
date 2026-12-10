@@ -157,9 +157,9 @@
         "firmware_update_failed": {
             "message": "The firmware update did not complete: {detail}"
         },
-    "usb_not_connected": {
-      "message": "The display is not connected by USB. Plug it into Home Assistant or into an ESPHome USB serial proxy and start the update again."
-    },
+        "usb_not_connected": {
+            "message": "The display is not connected by USB. Plug it into Home Assistant or into an ESPHome USB serial proxy and start the update again."
+        },
         "github_rate_limited": {
             "message": "GitHub's API rate limit has been reached ({limit} requests per hour), so the firmware release could not be fetched. It resets at {reset}. Adding a GitHub token in the options of any OpenDisplay device raises the limit."
         },
@@ -237,6 +237,9 @@
         },
         "drive_mode_substituted": {
             "message": "The device did not draw in drive mode {drive_mode}: at {temperature} it is outside the mode's temperature range. Nothing was sent."
+        },
+        "esp_move_from_repair": {
+            "message": "This display moves to firmware 3 from its repair under Settings → Repairs, which asks for its board."
         }
     },
     "selector": {
@@ -571,6 +574,58 @@
                 "abort": {
                     "cannot_connect": "Could not reach {name}. Wake it, then open this repair again.",
                     "migration_blocked": "Home Assistant cannot add the drive data: {reason}"
+                }
+            }
+        },
+        "esp_usb_move": {
+            "title": "{name} can move to firmware 3 over USB",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Move {name} to firmware 3 over USB",
+                        "description": "{name} runs firmware 2.x on an ESP32. It moves to firmware 3 over USB only: plug it into Home Assistant or into an ESPHome USB serial proxy (for example a Home Assistant Connect AUX-2 or a DIY ESP32-S3) by its USB port.\n\nChoose the board that matches the display; a wrong one leaves it without working firmware until the move is repeated with the right one. Each board names the firmware 2.x build it replaces. Ports that another integration or app uses are not listed. Before writing, Home Assistant checks that the chip on the port is {name}'s.\n\nThe move takes about 2 minutes directly on USB and up to 10 minutes through a proxy. Follow it on the display's firmware update entity. Its settings go along where they can, else a repair explains how to set it up again.",
+                        "data": {
+                            "board": "Board",
+                            "port": "USB port"
+                        },
+                        "data_description": {
+                            "board": "The firmware 3 board for this display's hardware.",
+                            "port": "The serial port the display is plugged into."
+                        }
+                    }
+                },
+                "error": {
+                    "no_usb_port": "No free serial port found. Plug the display in by USB, then submit again."
+                },
+                "abort": {
+                    "not_ready": "Home Assistant cannot start the move for {name} right now. Wait until its firmware update entity shows firmware 3, then open this repair again.",
+                    "move_started": "The move of {name} has started. Follow it on its firmware update entity. This repair goes away once {name} runs firmware 3; if the move fails, it shows why."
+                }
+            }
+        },
+        "esp_usb_move_failed": {
+            "title": "{name} did not move to firmware 3",
+            "fix_flow": {
+                "step": {
+                    "init": {
+                        "title": "Move {name} to firmware 3 over USB",
+                        "description": "{name} runs firmware 2.x on an ESP32. It moves to firmware 3 over USB only: plug it into Home Assistant or into an ESPHome USB serial proxy (for example a Home Assistant Connect AUX-2 or a DIY ESP32-S3) by its USB port.\n\nChoose the board that matches the display; a wrong one leaves it without working firmware until the move is repeated with the right one. Each board names the firmware 2.x build it replaces. Ports that another integration or app uses are not listed. Before writing, Home Assistant checks that the chip on the port is {name}'s.\n\nThe move takes about 2 minutes directly on USB and up to 10 minutes through a proxy. Follow it on the display's firmware update entity. Its settings go along where they can, else a repair explains how to set it up again.",
+                        "data": {
+                            "board": "Board",
+                            "port": "USB port"
+                        },
+                        "data_description": {
+                            "board": "The firmware 3 board for this display's hardware.",
+                            "port": "The serial port the display is plugged into."
+                        }
+                    }
+                },
+                "error": {
+                    "no_usb_port": "No free serial port found. Plug the display in by USB, then submit again."
+                },
+                "abort": {
+                    "not_ready": "Home Assistant cannot start the move for {name} right now. Wait until its firmware update entity shows firmware 3, then open this repair again.",
+                    "move_started": "The move of {name} has started. Follow it on its firmware update entity. This repair goes away once {name} runs firmware 3; if the move fails, it shows why."
                 }
             }
         }

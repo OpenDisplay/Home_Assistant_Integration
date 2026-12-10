@@ -3,12 +3,15 @@
 A firmware 3.0 display updated from 2.x keeps its config, which has no drive data for its panel,
 so it draws nothing (READ_IDENT NEEDS_MIGRATION). py-opendisplay plans the change from its
 bundled panel database and keeps every other packet; the fix flow saves a backup and writes it.
+
+A 2.x ESP32 display moves to firmware 3 over USB only, and which release board it is cannot be
+read from it: the fix flow asks for the board and the USB port, and the update entity moves it.
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 import contextlib
 import json
 import os
@@ -17,12 +20,24 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.bluetooth import async_ble_device_from_address
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.components.usb import (
+    USBDevice,
+    async_get_serial_port_consumers,
+    async_scan_serial_ports,
+)
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 from homeassistant.util import slugify
 import homeassistant.util.dt as dt_util
+import voluptuous as vol
 
 from opendisplay import OpenDisplayError, connect
 from opendisplay.models.config import GlobalConfig
@@ -253,6 +268,131 @@ class KeyRotatedRepairFlow(RepairsFlow):
         )
 
 
+_ESP_USB_MOVE_PREFIX = "esp_usb_move_"
+
+
+def esp_usb_move_issue_id(entry: ConfigEntry) -> str:
+    """Return the repair issue id for a 2.x ESP32 display that can move to firmware 3 over USB."""
+    return f"{_ESP_USB_MOVE_PREFIX}{entry.entry_id}"
+
+
+@callback
+def async_update_esp_usb_move_issue(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    boards: Sequence[tuple[str, str]] | None,
+    error: str | None = None,
+) -> None:
+    """Offer the move over USB with the chip's ``(board, label)`` pairs; None removes it.
+
+    ``error`` says why the last move did not complete.
+    """
+    issue_id = esp_usb_move_issue_id(entry)
+    if boards is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    placeholders = {"name": entry.title}
+    if error is not None:
+        placeholders["error"] = error
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="esp_usb_move" if error is None else "esp_usb_move_failed",
+        translation_placeholders=placeholders,
+        data={"entry_id": entry.entry_id, "boards": json.dumps(list(boards))},
+    )
+
+
+@callback
+def async_esp_usb_move_error(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+    """Return why the last move over USB failed, as the issue says, or None."""
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, esp_usb_move_issue_id(entry))
+    if issue is None or issue.translation_placeholders is None:
+        return None
+    return issue.translation_placeholders.get("error")
+
+
+class EspUsbMoveRepairFlow(RepairsFlow):
+    """Ask for a 2.x ESP32 display's release board and USB port, then start its move."""
+
+    def __init__(self, entry_id: str, boards: Sequence[tuple[str, str]]) -> None:
+        """Remember the entry and the ``(board, label)`` pairs its chip can take."""
+        self._entry_id = entry_id
+        self._boards = boards
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Show the boards and the serial ports; start the move with the chosen pair.
+
+        A USB-UART bridge has no serial number to tell the display by, so every USB port
+        (on the host or an ESPHome proxy) is listed that no integration or app uses: the move resets the chip on the port
+        through DTR and RTS, which would also reset a Zigbee or Z-Wave stick. Before
+        writing, py-opendisplay checks the chip id in the loader.
+        """
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_create_entry(data={})
+        scanned = await async_scan_serial_ports(self.hass)
+        consumers = await async_get_serial_port_consumers(self.hass, scanned)
+        ports = {
+            port.device: f"{port.description or port.device} ({port.device})"
+            for port in scanned
+            if isinstance(port, USBDevice) and not consumers.get(port.device)
+        }
+        errors: dict[str, str] = {}
+        if user_input is not None and user_input.get("port") in ports:
+            start = (
+                entry.runtime_data.start_esp_usb_move
+                if entry.state is ConfigEntryState.LOADED
+                else None
+            )
+            if start is None or not start(user_input["board"], user_input["port"]):
+                return self.async_abort(
+                    reason="not_ready", description_placeholders={"name": entry.title}
+                )
+            # The issue stays until the display runs firmware 3, and says why if the
+            # move fails: finishing the flow would delete it, maybe after a quick failure.
+            return self.async_abort(
+                reason="move_started", description_placeholders={"name": entry.title}
+            )
+        if not ports:
+            errors["base"] = "no_usb_port"
+        fields: dict[Any, Any] = {
+            vol.Required(
+                "board",
+                **({"default": self._boards[0][0]} if len(self._boards) == 1 else {}),
+            ): _select([(board, label) for board, label in self._boards])
+        }
+        if ports:
+            fields[
+                vol.Required(
+                    "port",
+                    **({"default": next(iter(ports))} if len(ports) == 1 else {}),
+                )
+            ] = _select(list(ports.items()))
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            description_placeholders={"name": entry.title},
+        )
+
+
+def _select(options: Sequence[tuple[str, str]]) -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=value, label=label) for value, label in options
+            ],
+            mode=SelectSelectorMode.LIST,
+        )
+    )
+
+
 def _panel_name(plan: MigrationPlan) -> str:
     if isinstance(plan.entry, PanelEntry):
         return f"{plan.entry.name} (0x{plan.entry.panel_ic_type:04X})"
@@ -333,4 +473,9 @@ async def async_create_fix_flow(
     entry_id = str(data["entry_id"])
     if issue_id.startswith(_NEEDS_MIGRATION_PREFIX):
         return NeedsMigrationRepairFlow(entry_id)
+    if issue_id.startswith(_ESP_USB_MOVE_PREFIX):
+        boards = [
+            (str(board), str(label)) for board, label in json.loads(str(data["boards"]))
+        ]
+        return EspUsbMoveRepairFlow(entry_id, boards)
     return KeyRotatedRepairFlow(entry_id)
