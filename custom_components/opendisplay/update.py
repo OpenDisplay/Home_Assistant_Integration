@@ -59,21 +59,25 @@ from opendisplay.firmware.install_config import (
     nrf_package_with_record,
 )
 from opendisplay.firmware.releases import FactoryConfigArea
+from opendisplay.firmware.usb_install import install_esp_over_usb
 from opendisplay.models.enums import ICType
 from opendisplay.models.firmware import (
     FirmwareVersion,
     firmware_ota_asset,
     firmware_release_repo,
 )
-from opendisplay.models.firmware_form import config_for_firmware
-from opendisplay.panels import PanelDatabase, apply_migration, plan_move
-from opendisplay.setup.configure import strip_secrets
+from opendisplay.panels import PanelDatabase, plan_move
 
 from . import OpenDisplayConfigEntry, _get_encryption_key
 from .ble_lock import ble_connection
-from .const import CONF_GITHUB_TOKEN, DOMAIN
+from .const import CONF_GITHUB_TOKEN, CONF_RESTORE_SETTINGS, DOMAIN
 from .entity import OpenDisplayEntity
 from .keystore import EntryKeyStore
+from .repairs import (
+    async_esp_usb_move_error,
+    async_update_esp_usb_move_issue,
+    settings_for_firmware as _install_config,
+)
 from .usb_move import HomeAssistantUsbPorts, async_find_usb_port, chip_id, owns_port
 
 if TYPE_CHECKING:
@@ -225,7 +229,14 @@ _MOVE_SUMMARY_USB = (
     "ESPHome USB serial proxy first. Its settings go along where they can, else a "
     "repair under Settings → Repairs covers them ({panel_name})."
 )
+_ESP_MOVE_SUMMARY = (
+    "This moves the display to firmware 3 over USB. Plug it into Home Assistant or an "
+    "ESPHome USB serial proxy, then start it from the repair under Settings → Repairs, "
+    "which asks for its board ({panel_name})."
+)
 _USB_SERIAL_DFU: Final = "adafruit-serial-dfu"
+_ESP_MERGED: Final = "merged"  # a whole-flash ESP32 image, written at its offset (0)
+_ESP_ROM_LIMIT: Final = 16 * 1024 * 1024  # the ROM loader's 24-bit flash addresses
 
 
 @dataclass(frozen=True)
@@ -243,6 +254,9 @@ class _MoveOffer:
     config_area: FactoryConfigArea | None = (
         None  # where the install may carry the config
     )
+    esp_boards: tuple[
+        tuple[str, str], ...
+    ] = ()  # a 2.x ESP32's boards and their labels: the repair asks which it is
 
 
 def _usb_move_board(manifest: ReleaseManifest, ic_type: int) -> BoardRelease | None:
@@ -264,6 +278,34 @@ def _usb_move_board(manifest: ReleaseManifest, ic_type: int) -> BoardRelease | N
     )
 
 
+def _esp_move_boards(
+    manifest: ReleaseManifest, ic_type: int
+) -> tuple[tuple[str, str], ...]:
+    """Return the ``(board, label)`` pairs a 2.x ESP32 of ``ic_type`` can move to over USB.
+
+    Each board whose usb-install is one merged image, which the website flasher writes
+    (no protocol) and ``install_esp_over_usb`` writes as well. The label names the 2.x
+    build the board replaces, which the user may know their display by.
+    """
+    chip = CHIP_BY_IC_TYPE.get(ic_type)
+    if chip is None or not chip.startswith("esp32"):
+        return ()
+    boards = []
+    for board in manifest.boards_for_chip(chip):
+        files = board.usb_install_files
+        artefact = manifest.artefact(files[0]) if len(files) == 1 else None
+        if (
+            board.usb_install_protocol is None
+            and artefact is not None
+            and artefact.kind == _ESP_MERGED
+        ):
+            label = board.board
+            if board.legacy_names:
+                label = f"{label} (2.x: {', '.join(board.legacy_names)})"
+            boards.append((board.board, label))
+    return tuple(boards)
+
+
 def _move_candidate(firmware: FirmwareVersion) -> bool:
     """Whether a display may be offered a move to firmware 3: it runs 2.x.
 
@@ -272,33 +314,26 @@ def _move_candidate(firmware: FirmwareVersion) -> bool:
     return firmware["major"] == 2
 
 
-def _move_panel_name(config: GlobalConfig, firmware: FirmwareVersion) -> str | None:
-    """Return the panel the repair will add drive data for after the move to ``firmware``.
+def _move_panel_name(
+    config: GlobalConfig, firmware: FirmwareVersion, *, drive_data_kept: bool = False
+) -> str | None:
+    """Return the display's panel for the move to ``firmware``, or None to not offer it.
 
-    None when it could not. Loads the panel database from disk: run it in the executor.
+    Normally the panel the repair adds drive data for after the move. With
+    ``drive_data_kept`` (over USB, where the config goes along or is set up again) a
+    config that already has drive data moves as well. Loads the panel database from
+    disk: run it in the executor.
     """
-    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
-    if not plan.needed or plan.blocked or plan.entry is None:
+    database = PanelDatabase.load()
+    plan = plan_move(config, database, firmware=firmware)
+    if plan.blocked:
         return None
-    return plan.entry.name
-
-
-def _install_config(
-    config: GlobalConfig, firmware: FirmwareVersion
-) -> GlobalConfig | None:
-    """Return the config to install with ``firmware``, or None when it needs the user.
-
-    The display's config planned for the new firmware (drive data for its panel) and
-    without secrets, which an unclaimed display refuses as a whole. Blocked or untested
-    drive data is left to the user. Loads the panel database: run it in the executor.
-    """
-    plan = plan_move(config, PanelDatabase.load(), firmware=firmware)
-    if plan.blocked or plan.needs_confirmation:
+    if plan.needed:
+        return plan.entry.name if plan.entry is not None else None
+    if not drive_data_kept or plan.panel_ic_type is None:
         return None
-    clean = strip_secrets(config)
-    return config_for_firmware(
-        apply_migration(clean, plan) if plan.needed else clean, firmware
-    )
+    entry = database.entry_for(plan.panel_ic_type, plan.target_class)
+    return entry.name if entry is not None else f"0x{plan.panel_ic_type:04X}"
 
 
 def _package_with_config(
@@ -328,6 +363,11 @@ def _tag_firmware(tag: str) -> FirmwareVersion | None:
 def _move_summary(panel_name: str) -> str:
     """Return the warning shown above Install for the move (at most 255 characters)."""
     return _MOVE_SUMMARY.format(panel_name=panel_name)
+
+
+def _esp_move_summary(panel_name: str) -> str:
+    """Return the note shown for an ESP32's move, started from the repair (at most 255)."""
+    return _ESP_MOVE_SUMMARY.format(panel_name=panel_name)
 
 
 def _move_summary_usb(panel_name: str) -> str:
@@ -377,6 +417,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up OpenDisplay firmware update entity."""
     coordinator = entry.runtime_data.coordinator
+    if entry.runtime_data.firmware["major"] >= _MOVE_MAJOR:
+        async_update_esp_usb_move_issue(hass, entry, None)
     if _has_entity(entry):
         async_add_entities([OpenDisplayFirmwareUpdateEntity(coordinator, entry)])
         return
@@ -413,6 +455,7 @@ class OpenDisplayFirmwareUpdateEntity(
         self._usb_port: str | None = (
             None  # the display's USB port while it is plugged in
         )
+        self._esp_move_error: str | None = None  # why the last ESP32 move failed
 
     @property
     def _firmware_repo(self) -> str | None:
@@ -449,6 +492,8 @@ class OpenDisplayFirmwareUpdateEntity(
     def _move_installable(self) -> bool:
         """Whether the move can start: over USB only while the display is plugged in."""
         offer = self._move_offer
+        if offer is not None and offer.esp_boards:
+            return self._installing  # started from the repair, which asks for the board
         return offer is not None and (
             not offer.over_usb or self._usb_port is not None or self._installing
         )
@@ -502,6 +547,17 @@ class OpenDisplayFirmwareUpdateEntity(
         self.async_on_remove(
             async_register_port_event_callback(self.hass, self._async_usb_ports_changed)
         )
+        runtime = self._entry.runtime_data
+        runtime.start_esp_usb_move = self._async_start_esp_move
+        # A failed move reloads the entry: the reason lives on in the issue.
+        self._esp_move_error = async_esp_usb_move_error(self.hass, self._entry)
+
+        @callback
+        def _forget_start() -> None:
+            if runtime.start_esp_usb_move == self._async_start_esp_move:
+                runtime.start_esp_usb_move = None
+
+        self.async_on_remove(_forget_start)
         await self._async_refresh()
         self.async_on_remove(
             async_track_time_interval(
@@ -569,29 +625,47 @@ class OpenDisplayFirmwareUpdateEntity(
             )
             return
         self._move_decided_tag = tag
+        esp_boards: tuple[tuple[str, str], ...] = ()
+        area: FactoryConfigArea | None = None
         if (board := manifest.move_from_2x(self._ic_type)) is not None:
             files, over_usb = board.from_2x_files, False
-        elif self._chip_id is not None and (
-            board := _usb_move_board(manifest, self._ic_type)
-        ):
+        elif self._chip_id is None:
+            return  # over USB the display is found, or checked, by its chip id
+        elif board := _usb_move_board(manifest, self._ic_type):
             files, over_usb = board.usb_install_files, True
+            area = board.usb_install_factory_config
+        elif esp_boards := _esp_move_boards(manifest, self._ic_type):
+            files, over_usb = (), True
         else:
             return
         panel = await self.hass.async_add_executor_job(
-            _move_panel_name, self._entry.runtime_data.device_config, firmware
+            partial(
+                _move_panel_name,
+                self._entry.runtime_data.device_config,
+                firmware,
+                drive_data_kept=over_usb,
+            )
         )
         if panel is not None:
-            area = board.usb_install_factory_config if over_usb else None
-            self._move_offer = _MoveOffer(tag, panel, files, over_usb, area)
+            self._move_offer = _MoveOffer(tag, panel, files, over_usb, area, esp_boards)
 
     async def _async_apply_move(self, release: dict[str, Any]) -> bool:
         """Offer ``release`` as the move to firmware 3; return whether it is offered."""
         if not (tag := release.get("tag_name")):
             return False
         await self._async_decide_move(tag)
-        if (offer := self._move_offer) is None:
+        offer = self._move_offer
+        if offer is None or not offer.esp_boards:
+            async_update_esp_usb_move_issue(self.hass, self._entry, None)
+        if offer is None:
             return False
-        if offer.over_usb:
+        if offer.esp_boards:
+            summary = _esp_move_summary(offer.panel)
+            if not self._installing:
+                async_update_esp_usb_move_issue(
+                    self.hass, self._entry, offer.esp_boards, self._esp_move_error
+                )
+        elif offer.over_usb:
             summary = _move_summary_usb(offer.panel)
             if (chip := self._chip_id) is not None:
                 self._usb_port = await async_find_usb_port(self.hass, chip)
@@ -638,6 +712,10 @@ class OpenDisplayFirmwareUpdateEntity(
                 translation_placeholders={"version": tag},
             )
 
+        if moving and self._move_offer is not None and self._move_offer.esp_boards:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="esp_move_from_repair"
+            )
         if moving and self._move_offer is not None and self._move_offer.over_usb:
             await self._async_move_over_usb(tag, self._move_offer)
             return
@@ -714,6 +792,7 @@ class OpenDisplayFirmwareUpdateEntity(
                     packages=packages,
                     on_progress=_on_progress,
                 )
+            self._async_mark_restore()
         except UsbInstallError as err:
             detail = str(err)
         except TimeoutError:
@@ -747,18 +826,9 @@ class OpenDisplayFirmwareUpdateEntity(
         ``_install_config``): then the settings are lost and the repair says so.
         """
         area = offer.config_area
-        firmware = _tag_firmware(tag)
-        if (
-            area is None
-            or area.image_base is None
-            or firmware is None
-            or _get_encryption_key(self._entry) is not None
-        ):
+        if area is None or area.image_base is None:
             return packages
-        config = await self.hass.async_add_executor_job(
-            _install_config, self._entry.runtime_data.device_config, firmware
-        )
-        if config is None:
+        if (config := await self._async_config_to_install(tag)) is None:
             return packages
         last = await self.hass.async_add_executor_job(
             _package_with_config, packages[-1], area, config
@@ -771,6 +841,170 @@ class OpenDisplayFirmwareUpdateEntity(
             tag,
         )
         return [*packages[:-1], last]
+
+    @callback
+    def _async_mark_restore(self) -> None:
+        """Have the next setup write the cached settings back if the move lost them.
+
+        Not for a display with a key: it comes back unclaimed, and the key has to be
+        set up again first (the settings_lost repair explains).
+        """
+        if _get_encryption_key(self._entry) is None:
+            self.hass.config_entries.async_update_entry(
+                self._entry, data={**self._entry.data, CONF_RESTORE_SETTINGS: True}
+            )
+
+    async def _async_config_to_install(self, tag: str) -> GlobalConfig | None:
+        """Return the config a USB install of ``tag`` may carry, or None.
+
+        Not for a display with a key: it would come back unclaimed, with a stale key
+        here. Not either when the config needs the user (see ``_install_config``).
+        """
+        firmware = _tag_firmware(tag)
+        if firmware is None or _get_encryption_key(self._entry) is not None:
+            return None
+        return await self.hass.async_add_executor_job(
+            _install_config, self._entry.runtime_data.device_config, firmware
+        )
+
+    @callback
+    def _async_start_esp_move(self, board: str, port: str) -> bool:
+        """Start moving the ESP32 to ``board`` over ``port``; return whether it started.
+
+        Called by the repair flow, which has asked for both.
+        """
+        offer = self._move_offer
+        if (
+            offer is None
+            or self._installing
+            or board not in {name for name, _ in offer.esp_boards}
+        ):
+            return False
+        self._esp_move_error = None
+        async_update_esp_usb_move_issue(self.hass, self._entry, offer.esp_boards)
+        self._installing = True
+        self._attr_in_progress = True
+        self.async_write_ha_state()
+        self._entry.async_create_background_task(
+            self.hass,
+            self._async_move_esp_over_usb(offer, board, port),
+            f"{DOMAIN} firmware move over USB",
+        )
+        return True
+
+    async def _async_move_esp_over_usb(
+        self, offer: _MoveOffer, board_name: str, port: str
+    ) -> None:
+        """Write ``board_name``'s merged image, and the config where it can go, over ``port``.
+
+        py-opendisplay's install_esp_over_usb resets the chip into its ROM loader with
+        DTR and RTS, checks that its MAC gives this display's chip id, writes and checks
+        each image, then resets it into firmware 3. The entry's Bluetooth lock is held
+        meanwhile; the reload sets up the new firmware. A failure brings the repair back
+        with the reason.
+        """
+        tag = offer.tag
+
+        def _on_progress(percent: float) -> None:
+            pct = int(percent)
+            if pct != self._attr_update_percentage:
+                self._attr_update_percentage = pct
+                self.async_write_ha_state()
+
+        detail: str | None = None
+        try:
+            writes = await self._async_esp_writes(tag, board_name)
+            async with (
+                asyncio.timeout(INSTALL_DEADLINE_S),
+                ble_connection(self._ble_address, "firmware move over USB"),
+            ):
+                await install_esp_over_usb(
+                    HomeAssistantUsbPorts(self.hass),
+                    port=port,
+                    writes=writes,
+                    chip_id=self._chip_id,
+                    on_progress=_on_progress,
+                )
+            self._async_mark_restore()
+        except UsbInstallError as err:
+            detail = str(err)
+        except TimeoutError:
+            detail = f"it took longer than {INSTALL_DEADLINE_S:.0f} s"
+        except (
+            HomeAssistantError,
+            DownloadError,
+            aiohttp.ClientError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as err:
+            detail = str(err)
+        finally:
+            self._installing = False
+            self._attr_in_progress = False
+            self._attr_update_percentage = None
+            # The display may run anything now; setup reads it again.
+            self.hass.config_entries.async_schedule_reload(self._entry.entry_id)
+        if detail is not None:
+            _LOGGER.warning(
+                "%s: the move to firmware %s over USB failed: %s",
+                self._ble_address,
+                tag,
+                detail,
+            )
+            self._esp_move_error = detail
+            async_update_esp_usb_move_issue(
+                self.hass, self._entry, offer.esp_boards, detail
+            )
+        else:
+            _LOGGER.info(
+                "%s: moved to firmware %s (%s) over USB",
+                self._ble_address,
+                tag,
+                board_name,
+            )
+            self._attr_installed_version = tag
+        self.async_write_ha_state()
+
+    async def _async_esp_writes(
+        self, tag: str, board_name: str
+    ) -> list[tuple[int, bytes]]:
+        """Return the ``(offset, image)`` writes that move the display to ``board_name``.
+
+        The board's merged image at 0, then the config record where it can go.
+        """
+        board = (await self._release_for(tag).manifest()).board(board_name)
+        if board is None:
+            raise HomeAssistantError(f"the release has no board {board_name}")
+        writes = [(0, await self._fetch_image(tag, board.usb_install_files[0]))]
+        writes += await self._async_esp_config_writes(
+            tag, board.usb_install_factory_config
+        )
+        return writes
+
+    async def _async_esp_config_writes(
+        self, tag: str, area: FactoryConfigArea | None
+    ) -> list[tuple[int, bytes]]:
+        """Return the config record to write into ``area``, where it can go, else nothing.
+
+        The ROM loader reaches 16 MB: a 32 MB board's area is above it, and the
+        settings are lost there as before.
+        """
+        if area is None or area.offset + area.size > _ESP_ROM_LIMIT:
+            return []
+        if (config := await self._async_config_to_install(tag)) is None:
+            return []
+        try:
+            record = factory_config_record(config, area.size)
+        except ValueError as err:
+            _LOGGER.warning("The config cannot go along with the firmware: %s", err)
+            return []
+        _LOGGER.info(
+            "%s: the display's config goes along with firmware %s",
+            self._ble_address,
+            tag,
+        )
+        return [(area.offset, record)]
 
     async def _async_install_unified(self, tag: str, board: str) -> None:
         """Install a Firmware_Unified release with the library's ``update()``."""

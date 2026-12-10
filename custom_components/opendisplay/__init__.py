@@ -1,6 +1,7 @@
 """Integration for OpenDisplay BLE e-paper displays."""
 
 import asyncio
+from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, field
 import logging
@@ -41,11 +42,20 @@ from opendisplay.models.config_json import config_from_json
 from opendisplay.protocol import parse_config_response, serialize_config
 
 from .ble_lock import async_get_ble_lock, ble_connection
-from .const import CONF_CACHED_STATE, CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLINE_S
+from .const import (
+    CONF_CACHED_STATE,
+    CONF_ENCRYPTION_KEY,
+    CONF_RESTORE_SETTINGS,
+    DOMAIN,
+    SETUP_DEADLINE_S,
+)
 from .coordinator import OpenDisplayCoordinator
 from .delivery import DeliveryManager
 from .keystore import EntryKeyStore
 from .repairs import (
+    MigrationFailedError,
+    MigrationUnavailableError,
+    async_restore_settings,
     async_update_needs_migration_issue,
     async_update_settings_lost_issue,
 )
@@ -125,6 +135,10 @@ class OpenDisplayRuntimeData:
     # The drive mode the "Display mode" select picked for uploads (select.py); None
     # is the default, the ordinary upload path. A service call can override it.
     drive_mode: str | None = None
+    # Starts the move of a 2.x ESP32 display to firmware 3 over USB with the board and
+    # port the repair flow asked for; returns whether it started. Set by the update
+    # entity while it offers that move (update.py), else None.
+    start_esp_usb_move: Callable[[str, str], bool] | None = None
 
 
 type OpenDisplayConfigEntry = ConfigEntry[OpenDisplayRuntimeData]
@@ -247,6 +261,48 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+# After a move the display may refuse writes for a while (redrawing its panel).
+RESTORE_RETRY_S = 30.0
+RESTORE_ATTEMPTS = 3
+
+
+@callback
+def _clear_restore_mark(hass: HomeAssistant, entry: OpenDisplayConfigEntry) -> None:
+    data = {k: v for k, v in entry.data.items() if k != CONF_RESTORE_SETTINGS}
+    hass.config_entries.async_update_entry(entry, data=data)
+
+
+async def _async_restore_after_move(
+    hass: HomeAssistant, entry: OpenDisplayConfigEntry
+) -> None:
+    """Write the cached settings back after a move over USB lost them, then reload.
+
+    The user asked for the move, so the settings they had come back without another
+    question; settings that need the user (untested or blocked drive data) are left
+    to the repair, as is a display that does not answer after a few tries.
+    """
+    for attempt in range(RESTORE_ATTEMPTS):
+        if attempt:
+            await asyncio.sleep(RESTORE_RETRY_S)
+        try:
+            restored = await async_restore_settings(hass, entry)
+        except MigrationUnavailableError:
+            continue
+        except MigrationFailedError as err:
+            _LOGGER.info(
+                "%s: settings not restored after the move (%s); the repair asks",
+                entry.unique_id,
+                err,
+            )
+            break
+        _clear_restore_mark(hass, entry)
+        if restored:
+            _LOGGER.info("%s: settings restored after the move", entry.unique_id)
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+        return
+    _clear_restore_mark(hass, entry)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) -> bool:
     """Set up OpenDisplay from a config entry.
 
@@ -262,6 +318,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
 
     ble_device = async_ble_device_from_address(hass, address, connectable=True)
     from_cache = False
+    settings_lost = False
 
     if ble_device is None:
         cached = _cache_setup_if_sleepy(entry)
@@ -414,6 +471,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
         board=board,
         firmware_update_offered=firmware_update_offered,
     )
+
+    if not from_cache and entry.data.get(CONF_RESTORE_SETTINGS):
+        if settings_lost and _get_encryption_key(entry) is None:
+            entry.async_create_background_task(
+                hass,
+                _async_restore_after_move(hass, entry),
+                f"{DOMAIN} restore settings after the move",
+            )
+        else:
+            _clear_restore_mark(hass, entry)
 
     # Persist a fresh interrogation so the next dark startup can set up from
     # cache; skip when we just loaded from cache (nothing new to store).

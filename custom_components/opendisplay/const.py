@@ -86,6 +86,10 @@ CONF_GITHUB_TOKEN = "github_token"
 # without connecting when a sleepy device is dark at startup.
 CONF_CACHED_STATE = "cached_state"
 
+# entry.data mark a move over USB leaves: the next setup that finds the display without
+# a config writes the cached one back (the display is unclaimed, so it takes it).
+CONF_RESTORE_SETTINGS = "restore_settings_after_move"
+
 # --- Bus events -------------------------------------------------------------
 EVENT_CONTENT_DELIVERED = f"{DOMAIN}_content_delivered"
 EVENT_CONTENT_EXPIRED = f"{DOMAIN}_content_expired"
