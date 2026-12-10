@@ -34,7 +34,10 @@ from custom_components.opendisplay.const import (
     DOMAIN,
 )
 from custom_components.opendisplay.keystore import EntryKeyStore
-from custom_components.opendisplay.repairs import needs_migration_issue_id
+from custom_components.opendisplay.repairs import (
+    needs_migration_issue_id,
+    settings_lost_issue_id,
+)
 from custom_components.opendisplay.transport import resolve_transport
 
 from . import (
@@ -235,6 +238,10 @@ async def test_setup_device_without_a_stored_config(
 ) -> None:
     """A reachable device with no stored config cannot be set up; no retry loop."""
     mock_opendisplay_device.config = None
+    # As the library does: the landing URL comes from the config.
+    mock_opendisplay_device.landing_url.side_effect = RuntimeError(
+        "Device config unknown - interrogate first or provide config"
+    )
     mock_config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -490,6 +497,68 @@ async def test_a_new_lan_address_keeps_wifi_preferred_after_the_reload(
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert mock_config_entry.data[CONF_HOST] == "192.168.1.50"
     assert resolve_transport(mock_config_entry).use_wifi is True
+
+
+@pytest.mark.parametrize(
+    "config_entry_data", [{CONF_CACHED_STATE: make_cached_state()}]
+)
+async def test_a_display_that_lost_its_settings_sets_up_from_the_cache(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_opendisplay_device: MagicMock,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """After a move over USB the display has no config: the cached one keeps the entry up.
+
+    A repair says the settings are gone, instead of the setup error a display that was
+    never configured gets.
+    """
+    mock_opendisplay_device.config = None
+    # As the library does: the landing URL comes from the config.
+    mock_opendisplay_device.landing_url.side_effect = RuntimeError(
+        "Device config unknown - interrogate first or provide config"
+    )
+    mock_config_entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    cached_tlv = bytes.fromhex(make_cached_state()["config_tlv"])
+    assert serialize_config(mock_config_entry.runtime_data.device_config) == cached_tlv
+    issue = issue_registry.async_get_issue(
+        DOMAIN, settings_lost_issue_id(mock_config_entry)
+    )
+    assert issue is not None
+    assert issue.translation_key == "settings_lost"
+    assert issue.translation_placeholders == {"name": mock_config_entry.title}
+
+
+async def test_a_display_with_its_settings_back_clears_the_issue(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Once the display has a config again, the next setup removes the issue."""
+    mock_config_entry.add_to_hass(hass)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        settings_lost_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="settings_lost",
+    )
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (
+        issue_registry.async_get_issue(
+            DOMAIN, settings_lost_issue_id(mock_config_entry)
+        )
+        is None
+    )
 
 
 async def test_a_display_that_needs_migration_raises_a_repair_issue(

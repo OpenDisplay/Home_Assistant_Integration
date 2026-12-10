@@ -35,7 +35,10 @@ from custom_components.opendisplay.const import (
     DOMAIN,
     SIGNAL_IMAGE_UPDATED,
 )
-from custom_components.opendisplay.repairs import needs_migration_issue_id
+from custom_components.opendisplay.repairs import (
+    needs_migration_issue_id,
+    settings_lost_issue_id,
+)
 from custom_components.opendisplay.services import HA_TAG_URL_PREFIX, NFC_MAX_PAYLOAD
 
 from . import (
@@ -110,6 +113,42 @@ async def test_upload_image_local_file(
     )
 
     mock_upload_device.upload_prepared_image.assert_called_once()
+
+
+async def test_upload_image_refused_while_the_display_lost_its_settings(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+) -> None:
+    """A display without a config draws nothing, so nothing is sent or queued."""
+    device_id = _device_id(hass, mock_config_entry)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        settings_lost_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="settings_lost",
+    )
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "upload_image",
+            {
+                "device_id": device_id,
+                "image": {
+                    "media_content_id": "media-source://local/test.png",
+                    "media_content_type": "image/png",
+                },
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    assert exc_info.value.translation_key == "settings_lost"
+    mock_upload_device.upload_prepared_image.assert_not_called()
 
 
 async def test_upload_image_refused_while_the_display_needs_migration(

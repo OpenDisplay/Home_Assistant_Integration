@@ -176,6 +176,46 @@ def async_update_needs_migration_issue(
     )
 
 
+_SETTINGS_LOST_PREFIX = "settings_lost_"
+
+
+def settings_lost_issue_id(entry: ConfigEntry) -> str:
+    """Return the repair issue id for a display that has lost its config."""
+    return f"{_SETTINGS_LOST_PREFIX}{entry.entry_id}"
+
+
+@callback
+def async_update_settings_lost_issue(
+    hass: HomeAssistant, entry: ConfigEntry, settings_lost: bool
+) -> None:
+    """Raise the issue while the display has no config, and remove it after.
+
+    A 2.x nRF52840 moved to firmware 3 over USB loses its config (the 2.x settings area
+    overlaps the new one). The entry keeps running on the config Home Assistant cached.
+    """
+    issue_id = settings_lost_issue_id(entry)
+    if not settings_lost:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="settings_lost",
+        translation_placeholders={"name": entry.title},
+        data={"entry_id": entry.entry_id},
+    )
+
+
+@callback
+def async_display_lost_settings(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Return whether the last setup found the display without a config."""
+    issue_id = settings_lost_issue_id(entry)
+    return ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+
 @callback
 def async_display_needs_migration(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Return whether the last setup found the display without drive data."""

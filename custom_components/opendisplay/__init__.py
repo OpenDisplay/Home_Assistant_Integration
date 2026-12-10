@@ -45,7 +45,10 @@ from .const import CONF_CACHED_STATE, CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLIN
 from .coordinator import OpenDisplayCoordinator
 from .delivery import DeliveryManager
 from .keystore import EntryKeyStore
-from .repairs import async_update_needs_migration_issue
+from .repairs import (
+    async_update_needs_migration_issue,
+    async_update_settings_lost_issue,
+)
 from .services import async_setup_services
 from .sleep import SleepProfile
 from .transport import last_mdns_sighting
@@ -301,9 +304,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 ):
                     fw = device.profile.firmware
                     is_flex = device.legacy.is_flex
-                    # Capture while connected: landing_url() reads the advertised name.
-                    landing_url = device.legacy.landing_url()
                     stored_config = device.config.cached
+                    # Capture while connected: landing_url() reads the advertised name,
+                    # and the config, so a display without one has none.
+                    landing_url = (
+                        device.legacy.landing_url()
+                        if stored_config is not None
+                        else None
+                    )
                     needs_migration = device.profile.needs_migration
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
@@ -344,13 +352,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             firmware_update_offered = cached.firmware_update_offered
             from_cache = True
         else:
-            if stored_config is None:
+            settings_lost = stored_config is None
+            if stored_config is not None:
+                device_config = stored_config
+            elif (lost := _load_cache(entry)) is not None:
+                # It had a config before: a 2.x nRF52840 moved to firmware 3 over USB
+                # loses it. Run on the cached one and say so; never configured is an error.
+                device_config = lost.device_config
+                landing_url = lost.landing_url
+            else:
                 raise ConfigEntryError(
                     translation_domain=DOMAIN,
                     translation_key="device_not_configured",
                 )
-            device_config = stored_config
             async_update_needs_migration_issue(hass, entry, needs_migration)
+            async_update_settings_lost_issue(hass, entry, settings_lost)
 
     # Imported here rather than at module scope because update.py imports from
     # this module — a top-level import would be circular. Sharing the formatter

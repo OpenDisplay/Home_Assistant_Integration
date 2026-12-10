@@ -14,7 +14,8 @@
   "dependencies": [
     "bluetooth_adapters",
     "http",
-    "recorder"
+    "recorder",
+    "usb"
   ],
   "documentation": "https://github.com/OpenDisplay/Home_Assistant_Integration",
   "integration_type": "device",
@@ -24,7 +25,7 @@
     "opendisplay"
   ],
   "requirements": [
-    "py-opendisplay[silabs-ota]>=8.13.1,<9",
+    "py-opendisplay[silabs-ota,usb]>=8.14.1,<9",
     "epaper-dithering>=7.1.0,<8",
     "silabs-ble-ota==0.1.0",
     "odl-renderer>=0.5.17,<0.6"

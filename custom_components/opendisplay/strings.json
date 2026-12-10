@@ -160,6 +160,9 @@
     "firmware_update_failed": {
       "message": "The firmware update did not complete: {detail}"
     },
+    "usb_not_connected": {
+      "message": "The display is not connected by USB. Plug it into Home Assistant or into an ESPHome USB serial proxy and start the update again."
+    },
     "github_rate_limited": {
       "message": "GitHub's API rate limit has been reached ({limit} requests per hour), so the firmware release could not be fetched. It resets at {reset}. Adding a GitHub token in the options of any OpenDisplay device raises the limit."
     },
@@ -177,6 +180,9 @@
     },
     "multiple_errors": {
       "message": "Errors occurred for one or more devices:\n{errors}"
+    },
+    "settings_lost": {
+      "message": "{name} lost its settings in the move to firmware 3 and would draw nothing. See its repair under Settings > Repairs."
     },
     "needs_migration": {
       "message": "{name} has no drive data for its panel and would draw nothing. Open its repair under Settings > Repairs to add it."
@@ -544,6 +550,10 @@
           }
         }
       }
+    },
+    "settings_lost": {
+      "title": "{name} lost its settings in the move to firmware 3",
+      "description": "{name} now runs firmware 3, but the move over USB erased its settings, so it draws nothing. Home Assistant keeps working with the settings it had saved.\n\nConfigure the display again with the OpenDisplay website or the CLI (`opendisplay migrate --from-backup` takes a saved config), then reload the integration. This repair goes away once the display has its settings again."
     },
     "needs_migration": {
       "title": "{name} cannot draw its panel",

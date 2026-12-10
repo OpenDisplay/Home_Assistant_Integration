@@ -81,7 +81,7 @@ from .delivery import (
     async_send_prepared,
 )
 from .drive import resolve_drive_mode
-from .repairs import async_display_needs_migration
+from .repairs import async_display_lost_settings, async_display_needs_migration
 from .transport import async_run_with_fallback
 
 ATTR_IMAGE = "image"
@@ -744,6 +744,12 @@ async def _async_send_image(
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="needs_migration",
+            translation_placeholders={"name": entry.title},
+        )
+    if async_display_lost_settings(hass, entry):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="settings_lost",
             translation_placeholders={"name": entry.title},
         )
 
