@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from opendisplay import OpenDisplayError
 from opendisplay.models.firmware import FirmwareVersion
 from opendisplay.panels import MigrationPlan, TargetClass
 from opendisplay.setup.configure import strip_secrets
@@ -215,10 +216,14 @@ def _connected(device: MagicMock) -> Any:
     return connected
 
 
-def _device(cached: Any = None) -> MagicMock:
+def _device(cached: Any = None, *, claim_mode: bool = False) -> MagicMock:
     device = MagicMock()
     device.config.cached = cached
     device.profile.firmware = V3
+    device.security.refresh_status = AsyncMock(
+        return_value=MagicMock(claim_mode=claim_mode)
+    )
+    device.security.use_without_key = AsyncMock()
     return device
 
 
@@ -240,6 +245,74 @@ async def test_the_restore_writes_the_planned_settings(
 
     assert settings_for.call_args.args[1] == V3
     assert write.await_args.args[1] is planned
+
+
+async def test_after_the_restore_claim_mode_ends(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """A display back from a move is in claim mode, where it refuses images for 10 minutes.
+
+    Once its settings are written and checked, claim mode is ended: the display reboots
+    into normal mode and draws at once.
+    """
+    await _setup(hass, mock_config_entry)
+    device = _device(claim_mode=True)
+    order = MagicMock()
+    device.security.use_without_key.side_effect = lambda: order("exit")
+
+    with (
+        patch(f"{_REPAIRS}._async_connected", _connected(device)),
+        patch(
+            f"{_REPAIRS}.settings_for_firmware",
+            return_value=strip_secrets(DEVICE_CONFIG),
+        ),
+        patch(
+            f"{_REPAIRS}.write_and_verify",
+            AsyncMock(side_effect=lambda *a: order("write")),
+        ),
+    ):
+        assert await async_restore_settings(hass, mock_config_entry) is True
+
+    assert [c.args[0] for c in order.call_args_list] == ["write", "exit"]
+
+
+async def test_outside_claim_mode_nothing_more_is_sent(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """A restore from the repair, after claim mode timed out, only writes."""
+    await _setup(hass, mock_config_entry)
+    device = _device(claim_mode=False)
+
+    with (
+        patch(f"{_REPAIRS}._async_connected", _connected(device)),
+        patch(
+            f"{_REPAIRS}.settings_for_firmware",
+            return_value=strip_secrets(DEVICE_CONFIG),
+        ),
+        patch(f"{_REPAIRS}.write_and_verify", AsyncMock()),
+    ):
+        assert await async_restore_settings(hass, mock_config_entry) is True
+
+    device.security.use_without_key.assert_not_awaited()
+
+
+async def test_claim_mode_that_does_not_end_still_counts_as_restored(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """The settings are in; claim mode then times out by itself."""
+    await _setup(hass, mock_config_entry)
+    device = _device(claim_mode=True)
+    device.security.use_without_key.side_effect = OpenDisplayError("no answer")
+
+    with (
+        patch(f"{_REPAIRS}._async_connected", _connected(device)),
+        patch(
+            f"{_REPAIRS}.settings_for_firmware",
+            return_value=strip_secrets(DEVICE_CONFIG),
+        ),
+        patch(f"{_REPAIRS}.write_and_verify", AsyncMock()),
+    ):
+        assert await async_restore_settings(hass, mock_config_entry) is True
 
 
 async def test_a_display_with_settings_is_left_alone(

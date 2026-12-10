@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator, Sequence
 import contextlib
 from functools import partial
 import json
+import logging
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -66,6 +67,8 @@ if TYPE_CHECKING:
     from opendisplay.device.api import Device
 
     from . import OpenDisplayConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 BACKUP_DIR = ("opendisplay", "backups")
 
@@ -206,7 +209,9 @@ async def async_restore_settings(
 
     The display came back from a move over USB without its settings, unclaimed, so it
     takes a config without a key (SECURITY_V2 § 10.4). A display that has a config is
-    left alone.
+    left alone. Its first boot after the move put it in claim mode, where it refuses
+    images for up to 10 minutes: once the settings are in, claim mode is ended (the
+    display reboots into normal mode), as the entry has no key to claim it with.
 
     Raises:
         MigrationUnavailableError: The display did not answer.
@@ -232,6 +237,12 @@ async def async_restore_settings(
             await write_and_verify(device, config)
         except (ConfigMismatchError, OpenDisplayError, TimeoutError) as err:
             raise MigrationFailedError(str(err)) from err
+        try:
+            if (await device.security.refresh_status()).claim_mode:
+                await device.security.use_without_key()
+        except (OpenDisplayError, TimeoutError) as err:
+            # The settings are in; claim mode then times out by itself.
+            _LOGGER.debug("%s: claim mode not ended: %s", entry.unique_id, err)
     return True
 
 
