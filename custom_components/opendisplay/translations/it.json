@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "L'opzione {option} non può essere usata con la modalità drive {drive_mode}, che non la applica. Lasciare vuoto o usare la modalità drive predefinita."
     },
+    "esp_move_from_repair": {
+      "message": "Questo display passa al firmware 3 dalla sua riparazione in Impostazioni → Riparazioni, che richiede la sua scheda."
+    },
     "firmware_other_major": {
       "message": "Il firmware {version} è una nuova versione principale. L'aggiornamento richiede operazioni che Home Assistant non può eseguire, quindi installarlo al di fuori di Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Nessun dispositivo target specificato."
     },
+    "settings_lost": {
+      "message": "{name} ha perso le impostazioni nel passaggio al firmware 3 e non visualizza nulla. Vedere la sua riparazione in Impostazioni > Riparazioni."
+    },
     "setup_connection_error": {
       "message": "Connessione al dispositivo OpenDisplay fallita: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "L'URL `{url}` non è consentito. Aggiungerlo a `allowlist_external_urls` in configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Il display non è collegato via USB. Collegarlo a Home Assistant o a un proxy seriale USB ESPHome e avviare di nuovo l'aggiornamento."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Il passaggio di {name} è iniziato. Seguirlo sulla sua entità di aggiornamento firmware. Questa riparazione scompare una volta che {name} esegue il firmware 3; se il passaggio fallisce, mostra il motivo.",
+          "not_ready": "Home Assistant non può avviare il passaggio per {name} in questo momento. Attendere che la sua entità di aggiornamento firmware mostri il firmware 3, quindi aprire di nuovo questa riparazione."
+        },
+        "error": {
+          "no_usb_port": "Nessuna porta seriale libera trovata. Collegare il display via USB, quindi inviare di nuovo."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Scheda",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "La scheda firmware 3 per l'hardware di questo display.",
+              "port": "La porta seriale a cui è collegato il display."
+            },
+            "description": "{name} esegue firmware 2.x su un ESP32. Passa al firmware 3 solo via USB: collegarlo a Home Assistant o a un proxy seriale USB ESPHome (ad esempio un Home Assistant Connect AUX-2 o un ESP32-S3 fai-da-te) tramite la sua porta USB.\n\nScegliere la scheda che corrisponde al display; una errata lo lascia senza firmware funzionante finché il passaggio non viene ripetuto con quella corretta. Ogni scheda indica la build firmware 2.x che sostituisce. Le porte usate da un'altra integrazione o app non sono elencate. Prima della scrittura, Home Assistant verifica che il chip sulla porta sia quello di {name}.\n\nIl passaggio richiede circa 2 minuti direttamente via USB e fino a 10 minuti tramite proxy. Seguirlo sull'entità di aggiornamento firmware del display. Le sue impostazioni vengono trasferite dove possibile, altrimenti una riparazione spiega come configurarlo di nuovo.",
+            "title": "Passa {name} al firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} può passare al firmware 3 via USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Il passaggio di {name} è iniziato. Seguirlo sulla sua entità di aggiornamento firmware. Questa riparazione scompare una volta che {name} esegue il firmware 3; se il passaggio fallisce, mostra il motivo.",
+          "not_ready": "Home Assistant non può avviare il passaggio per {name} in questo momento. Attendere che la sua entità di aggiornamento firmware mostri il firmware 3, quindi aprire di nuovo questa riparazione."
+        },
+        "error": {
+          "no_usb_port": "Nessuna porta seriale libera trovata. Collegare il display via USB, quindi inviare di nuovo."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Scheda",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "La scheda firmware 3 per l'hardware di questo display.",
+              "port": "La porta seriale a cui è collegato il display."
+            },
+            "description": "{name} esegue firmware 2.x su un ESP32. Passa al firmware 3 solo via USB: collegarlo a Home Assistant o a un proxy seriale USB ESPHome (ad esempio un Home Assistant Connect AUX-2 o un ESP32-S3 fai-da-te) tramite la sua porta USB.\n\nScegliere la scheda che corrisponde al display; una errata lo lascia senza firmware funzionante finché il passaggio non viene ripetuto con quella corretta. Ogni scheda indica la build firmware 2.x che sostituisce. Le porte usate da un'altra integrazione o app non sono elencate. Prima della scrittura, Home Assistant verifica che il chip sulla porta sia quello di {name}.\n\nIl passaggio richiede circa 2 minuti direttamente via USB e fino a 10 minuti tramite proxy. Seguirlo sull'entità di aggiornamento firmware del display. Le sue impostazioni vengono trasferite dove possibile, altrimenti una riparazione spiega come configurarlo di nuovo.",
+            "title": "Passa {name} al firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} non è passato al firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} non può disegnare il suo pannello"
+    },
+    "settings_lost": {
+      "description": "{name} ora esegue il firmware 3, ma il passaggio via USB ha cancellato le sue impostazioni, quindi non visualizza nulla. Home Assistant continua a funzionare con le impostazioni salvate.\n\nConfigurare di nuovo il display con il sito OpenDisplay o la CLI (`opendisplay migrate --from-backup` usa una configurazione salvata), quindi ricaricare l'integrazione. Questa riparazione scompare una volta che il display ha di nuovo le sue impostazioni.",
+      "title": "{name} ha perso le impostazioni nel passaggio al firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant non può ripristinare le impostazioni: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Impossibile raggiungere il display. Riattivarlo e riprovare.",
+          "write_failed": "Le impostazioni non sono state scritte o non sono state lette correttamente."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} ora esegue il firmware 3, ma il passaggio via USB ha cancellato le sue impostazioni, quindi non visualizza nulla. Home Assistant le ha salvate prima del passaggio.\n\nHome Assistant riscrive le impostazioni salvate su {name}, con i dati di guida per il suo pannello ({panel}), e le legge di nuovo per verificarle. La sua chiave, la password WiFi e le chiavi FindMy non fanno parte di esse: impostarle di nuovo se presenti.\n\nTenere {name} attivo e nel raggio. Alcuni pannelli ridisegnano per circa 30 secondi dopo la scrittura.",
+            "title": "Ripristina le impostazioni di {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} ora esegue il firmware 3, ma il passaggio via USB ha cancellato le sue impostazioni, quindi non visualizza nulla. Home Assistant le ha salvate prima del passaggio.\n\nHome Assistant riscrive le impostazioni salvate su {name}, con i dati di guida per il suo pannello ({panel}), e le legge di nuovo per verificarle. La sua chiave, la password WiFi e le chiavi FindMy non fanno parte di esse: impostarle di nuovo se presenti.\n\nTenere {name} attivo e nel raggio. Alcuni pannelli ridisegnano per circa 30 secondi dopo la scrittura.\n\n**Non testato:** questi dati di guida ripetono ciò che il firmware 2.x inviava a questo pannello, ma nessuno ha ancora verificato il disegno su firmware 3. Se l'immagine appare errata dopo, segnalarlo.",
+            "title": "Ripristina le impostazioni di {name} con dati di guida non testati"
+          }
+        }
+      },
+      "title": "{name} ha perso le impostazioni nel passaggio al firmware 3"
     }
   },
   "options": {
