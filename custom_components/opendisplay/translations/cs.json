@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "Volba {option} nelze použít s režimem jízdy {drive_mode}, který ji nepoužívá. Nechat prázdné nebo použít výchozí režim jízdy."
     },
+    "esp_move_from_repair": {
+      "message": "Tento displej přechází na firmware 3 ze své opravy v Nastavení → Opravy, která vyžaduje jeho desku."
+    },
     "firmware_other_major": {
       "message": "Firmware {version} je nová hlavní verze. Přechod na ni vyžaduje kroky, které Home Assistant nemůže provést, proto ji nainstalujte mimo Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Nebyly specifikovány cílové zařízení."
     },
+    "settings_lost": {
+      "message": "{name} při přechodu na firmware 3 ztratil svá nastavení a nezobrazoval nic. Viz jeho oprava v Nastavení > Opravy."
+    },
     "setup_connection_error": {
       "message": "Nepodařilo se připojit k zařízení OpenDisplay: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` není povolena. Přidejte ji do `allowlist_external_urls` v configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Displej není připojen přes USB. Připojte jej k Home Assistant nebo k ESPHome USB sériovému proxy a spusťte aktualizaci znovu."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Přechod {name} byl zahájen. Sledujte jej na entitě aktualizace firmwaru. Tato oprava zmizí, jakmile {name} poběží na firmwaru 3; pokud přechod selže, zobrazí důvod.",
+          "not_ready": "Home Assistant nyní nemůže spustit přechod pro {name}. Počkejte, až entita aktualizace firmwaru ukáže firmware 3, a pak tuto opravu znovu otevřete."
+        },
+        "error": {
+          "no_usb_port": "Nebylo nalezeno volné sériové rozhraní. Připojte displej přes USB a pak odešlete znovu."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Deska",
+              "port": "USB port"
+            },
+            "data_description": {
+              "board": "Deska firmwaru 3 pro hardware tohoto displeje.",
+              "port": "Sériový port, do kterého je displej zapojen."
+            },
+            "description": "{name} běží na firmwaru 2.x na ESP32. Přechází na firmware 3 pouze přes USB: připojte jej k Home Assistant nebo k ESPHome USB sériovému proxy (například Home Assistant Connect AUX-2 nebo DIY ESP32-S3) přes jeho USB port.\n\nVyberte desku, která odpovídá displeji; nesprávná deska nechá firmware nefunkční, dokud se přechod nezopakuj s tou správnou. Každá deska pojmenovává build firmwaru 2.x, který nahrazuje. Porty používané jinou integrací nebo aplikací nejsou uvedeny. Před zápisem Home Assistant ověří, že čip na portu patří {name}.\n\nPřechod trvá asi 2 minuty přímo přes USB a až 10 minut přes proxy. Sledujte jej na entitě aktualizace firmwaru displeje. Nastavení se přenesou tam, kde to jde, jinak oprava vysvětlí, jak jej znovu nastavit.",
+            "title": "Přesunout {name} na firmware 3 přes USB"
+          }
+        }
+      },
+      "title": "{name} může přejít na firmware 3 přes USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Přechod {name} byl zahájen. Sledujte jej na entitě aktualizace firmwaru. Tato oprava zmizí, jakmile {name} poběží na firmwaru 3; pokud přechod selže, zobrazí důvod.",
+          "not_ready": "Home Assistant nyní nemůže spustit přechod pro {name}. Počkejte, až entita aktualizace firmwaru ukáže firmware 3, a pak tuto opravu znovu otevřete."
+        },
+        "error": {
+          "no_usb_port": "Nebylo nalezeno volné sériové rozhraní. Připojte displej přes USB a pak odešlete znovu."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Deska",
+              "port": "USB port"
+            },
+            "data_description": {
+              "board": "Deska firmwaru 3 pro hardware tohoto displeje.",
+              "port": "Sériový port, do kterého je displej zapojen."
+            },
+            "description": "{name} běží na firmwaru 2.x na ESP32. Přechází na firmware 3 pouze přes USB: připojte jej k Home Assistant nebo k ESPHome USB sériovému proxy (například Home Assistant Connect AUX-2 nebo DIY ESP32-S3) přes jeho USB port.\n\nVyberte desku, která odpovídá displeji; nesprávná deska nechá firmware nefunkční, dokud se přechod nezopakuj s tou správnou. Každá deska pojmenovává build firmwaru 2.x, který nahrazuje. Porty používané jinou integrací nebo aplikací nejsou uvedeny. Před zápisem Home Assistant ověří, že čip na portu patří {name}.\n\nPřechod trvá asi 2 minuty přímo přes USB a až 10 minut přes proxy. Sledujte jej na entitě aktualizace firmwaru displeje. Nastavení se přenesou tam, kde to jde, jinak oprava vysvětlí, jak jej znovu nastavit.",
+            "title": "Přesunout {name} na firmware 3 přes USB"
+          }
+        }
+      },
+      "title": "{name} nepřešel na firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} nemůže zobrazit svůj panel"
+    },
+    "settings_lost": {
+      "description": "{name} nyní běží na firmwaru 3, ale přechod přes USB vymazal jeho nastavení, takže nezobrazuje nic. Home Assistant pokračuje s nastavením, které měl uložené.\n\nZnovu nakonfigurovat displej pomocí webu OpenDisplay nebo CLI (`opendisplay migrate --from-backup` použije uloženou konfiguraci), pak znovu načíst integraci. Tato oprava zmizí, jakmile displej bude mít opět nastavení.",
+      "title": "{name} při přechodu na firmware 3 ztratil svá nastavení"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant nemůže obnovit nastavení: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Nepodařilo se dosáhnout displeje. Probuďte jej a zkuste to znovu.",
+          "write_failed": "Nastavení se nepodařilo zapsat nebo se nepřečetla zpět správně."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} nyní běží na firmwaru 3, ale přechod přes USB vymazal jeho nastavení, takže nezobrazuje nic. Home Assistant je před přechodem uložil.\n\nHome Assistant zapíše uložená nastavení zpět do {name}, včetně dat pro jeho panel ({panel}), a přečte je zpět pro kontrolu. Jeho klíč, WiFi heslo a FindMy klíče nejsou součástí: nastavte je znovu, pokud je měl.\n\nUdržujte {name} vzhůru a v dosahu. Některé panely překreslují asi 30 sekund po zápisu.",
+            "title": "Obnovit nastavení {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} nyní běží na firmwaru 3, ale přechod přes USB vymazal jeho nastavení, takže nezobrazuje nic. Home Assistant je před přechodem uložil.\n\nHome Assistant zapíše uložená nastavení zpět do {name}, včetně dat pro jeho panel ({panel}), a přečte je zpět pro kontrolu. Jeho klíč, WiFi heslo a FindMy klíče nejsou součástí: nastavte je znovu, pokud je měl.\n\nUdržujte {name} vzhůru a v dosahu. Některé panely překreslují asi 30 sekund po zápisu.\n\n**Netestováno:** tato data panelu opakují, co firmware 2.x posílal tomuto panelu, ale zatím to nikdo neviděl na firmwaru 3. Pokud obraz vypadá špatně, nahlaste to.",
+            "title": "Obnovit nastavení {name} s netestovanými daty panelu"
+          }
+        }
+      },
+      "title": "{name} při přechodu na firmware 3 ztratil svá nastavení"
     }
   },
   "options": {
