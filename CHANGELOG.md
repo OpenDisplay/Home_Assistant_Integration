@@ -1,5 +1,44 @@
 # Changelog
 
+## [4.3.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.2.0...4.3.0) (2026-12-10)
+
+
+### Features
+
+* keep a display's settings when it moves to firmware 3 over USB ([ce939ef](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ce939effeafa45a834e4b0af47ce0e9ca18fc835))
+* move a 2.x ESP32 display to firmware 3 over USB ([cbef7f3](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/cbef7f3e76daee0b547a927617b71410fc7e339c))
+* move a 2.x nRF52840 display to firmware 3 over USB ([98a99e6](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/98a99e639328dd8db5cc651039e409d28c514400))
+* restore a display's settings after a move over USB lost them ([c7b4e0e](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/c7b4e0e8950eb05cfb665e352534b407c5b1aed7))
+
+
+### Bug Fixes
+
+* let a display draw at once after its settings are restored ([b9298e1](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/b9298e1cdeae44ab2bd108148ca1dd3c2b4ab50f))
+* offer the USB move to firmware 3 when the config has drive data ([b9ad6bb](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/b9ad6bb3dc56150f5ca43ae392d972e374e3683d))
+* require py-opendisplay 8.14.1 for USB moves through an ESPHome proxy ([48df948](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/48df948a0484f1054ce01fb2e6dfa8aa2a34b3ad))
+* set up a display without a config instead of crashing ([ae2ce95](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ae2ce956c614f433ef4916c34ab1a2aa19a380df))
+
+## [4.2.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.1...4.2.0) (2026-12-09)
+
+
+### Features
+
+* draw in a display's drive modes, chosen per device or per call ([a82cee0](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/a82cee0da5b9b0d9a934f364be5e192a8165780f))
+
+
+### Bug Fixes
+
+* stop the firmware update entity failing after an install ([d856016](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/d8560164f87ff9d6f9dd025e7671347535ade6ef))
+* translate every drawcustom option and move service text out of services.yaml ([21cd63d](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/21cd63dbdff170a89048ff87472eab13bce49f62))
+
+## [4.1.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.1.0...4.1.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** py-opendisplay 8.10.2, which updates claimed nRF displays through a proxy ([a1bcbbb](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/a1bcbbb5da552479b26dfb2dd216247cda8be30b)), closes [#196](https://github.com/OpenDisplay/Home_Assistant_Integration/issues/196)
+* stop reading a display's config before every upload ([ac32812](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/ac3281252ced2f10902cca826e70fe58fa207d36)), closes [#206](https://github.com/OpenDisplay/Home_Assistant_Integration/issues/206)
+
 ## [4.1.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.0.1...4.1.0) (2026-12-07)
 
 

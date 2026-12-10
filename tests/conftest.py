@@ -12,7 +12,10 @@ from opendisplay.models.firmware import FirmwareVersion
 from opendisplay.models.ident import DeviceIdent
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.components.bluetooth import generate_ble_device
+from pytest_homeassistant.components.bluetooth import (
+    generate_ble_device,
+    inject_bluetooth_service_info,
+)
 from pytest_homeassistant.typing import RecorderInstanceContextManager
 
 from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS
@@ -26,19 +29,17 @@ from . import (
     LANDING_URL,
     TEST_ADDRESS,
     TEST_TITLE,
+    VALID_SERVICE_INFO,
     make_binary_inputs,
     make_button_device_config,
 )
 
+# No module constructs OpenDisplayDevice itself: every connection goes through
+# opendisplay.connect(), whose device's ``legacy`` is this class's instance mock,
+# so tests keep asserting on that one mock.
+_DEVICE_CLASS = "opendisplay.OpenDisplayDevice"
 # Every module that imports these by name needs its own patch, since patching
 # the source module would not reach the already-bound references.
-_DEVICE_NAMESPACES = (
-    "custom_components.opendisplay.services.OpenDisplayDevice",
-    "custom_components.opendisplay.transport.OpenDisplayDevice",
-    "custom_components.opendisplay.delivery.OpenDisplayDevice",
-)
-# Modules that connect with opendisplay.connect(). Its device's ``legacy`` is the
-# OpenDisplayDevice mock below, so tests keep asserting on that one mock.
 _CONNECT_NAMESPACES = (
     "custom_components.opendisplay.connect",
     "custom_components.opendisplay.config_flow.connect",
@@ -128,10 +129,7 @@ def mock_opendisplay_device_class(
     device_config: GlobalConfig, is_flex: bool, firmware_version: FirmwareVersion
 ) -> Generator[MagicMock]:
     """Yield the OpenDisplayDevice class mock (for asserting constructor args)."""
-    with (
-        patch(_DEVICE_NAMESPACES[0], autospec=True) as mock_class,
-        _patch_each(_DEVICE_NAMESPACES[1:], new=mock_class),
-    ):
+    with patch(_DEVICE_CLASS, autospec=True) as mock_class:
         mock_device = mock_class.return_value
         mock_device.__aenter__.return_value = mock_device
         mock_device.read_firmware_version.return_value = firmware_version
@@ -317,6 +315,24 @@ def setup_entry(
             patch("custom_components.opendisplay.FLEX_PLATFORMS", flex_platforms),
         ):
             assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+    return _setup
+
+
+@pytest.fixture
+def setup_seen(
+    hass: HomeAssistant, setup_entry: Callable[[], Awaitable[None]]
+) -> Callable[[], Awaitable[None]]:
+    """Set up the entry and let one advertisement through.
+
+    Entities that wait for the tag to be seen once (the update entity is
+    unavailable, with no attributes, until then) are live afterwards.
+    """
+
+    async def _setup() -> None:
+        await setup_entry()
+        inject_bluetooth_service_info(hass, VALID_SERVICE_INFO)
         await hass.async_block_till_done()
 
     return _setup

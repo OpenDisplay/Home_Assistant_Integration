@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -17,6 +17,8 @@ from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
     BLEConnectionError,
+    DriveModeImage,
+    DriveModeSubstitutedError,
     NfcNotSupportedError,
     NfcWriteError,
     Sec2KeyRequiredError,
@@ -33,12 +35,18 @@ from custom_components.opendisplay.const import (
     DOMAIN,
     SIGNAL_IMAGE_UPDATED,
 )
-from custom_components.opendisplay.repairs import needs_migration_issue_id
+from custom_components.opendisplay.repairs import (
+    needs_migration_issue_id,
+    settings_lost_issue_id,
+)
 from custom_components.opendisplay.services import HA_TAG_URL_PREFIX, NFC_MAX_PAYLOAD
 
 from . import (
     ENCRYPTION_KEY,
+    FIRMWARE_V3,
+    FIRMWARE_VERSION,
     TEST_ADDRESS,
+    make_drive_mode_device_config,
     make_nfc_device_config,
     make_notifier_device_config,
     make_sleepy_device_config,
@@ -105,6 +113,42 @@ async def test_upload_image_local_file(
     )
 
     mock_upload_device.upload_prepared_image.assert_called_once()
+
+
+async def test_upload_image_refused_while_the_display_lost_its_settings(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+) -> None:
+    """A display without a config draws nothing, so nothing is sent or queued."""
+    device_id = _device_id(hass, mock_config_entry)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        settings_lost_issue_id(mock_config_entry),
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="settings_lost",
+    )
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await hass.services.async_call(
+            DOMAIN,
+            "upload_image",
+            {
+                "device_id": device_id,
+                "image": {
+                    "media_content_id": "media-source://local/test.png",
+                    "media_content_type": "image/png",
+                },
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    assert exc_info.value.translation_key == "settings_lost"
+    mock_upload_device.upload_prepared_image.assert_not_called()
 
 
 async def test_upload_image_refused_while_the_display_needs_migration(
@@ -511,11 +555,16 @@ async def test_upload_image_invalid_encryption_key_format(
 
 
 @pytest.fixture
-def mock_nfc_write(mock_opendisplay_device: MagicMock) -> Generator[MagicMock]:
-    """Run the service's BLE body against the mocked device, without connecting."""
+def mock_nfc_write(
+    mock_opendisplay_device: MagicMock, mock_opendisplay_connect: MagicMock
+) -> Generator[MagicMock]:
+    """Run the service's BLE body against the mocked device, without connecting.
+
+    The body gets the connected Device; this yields its legacy device mock.
+    """
 
     async def _run(hass, entry, action):
-        return await action(mock_opendisplay_device)
+        return await action(mock_opendisplay_connect.return_value)
 
     with patch("custom_components.opendisplay.services._async_connect_and_run", _run):
         yield mock_opendisplay_device
@@ -818,11 +867,16 @@ async def test_write_nfc_rejected_while_the_device_sleeps(
 
 
 @pytest.fixture
-def mock_connect(mock_opendisplay_device: MagicMock) -> Generator[MagicMock]:
-    """Run a service's BLE body against the mocked device, without connecting."""
+def mock_connect(
+    mock_opendisplay_device: MagicMock, mock_opendisplay_connect: MagicMock
+) -> Generator[MagicMock]:
+    """Run a service's BLE body against the mocked device, without connecting.
+
+    The body gets the connected Device; this yields its legacy device mock.
+    """
 
     async def _run(hass, entry, action):
-        return await action(mock_opendisplay_device)
+        return await action(mock_opendisplay_connect.return_value)
 
     with patch("custom_components.opendisplay.services._async_connect_and_run", _run):
         yield mock_opendisplay_device
@@ -1193,11 +1247,20 @@ async def test_drawcustom_dry_run_still_previews_while_the_display_needs_migrati
 
 
 def _capture_previews(hass: HomeAssistant) -> list[bytes]:
-    """Collect the JPEGs sent to the display-content image entity."""
+    """Collect the JPEGs sent to the display-content image entity.
+
+    The target is a @callback so the dispatcher runs it on the event loop as the
+    signal is sent. A bare ``previews.append`` is neither a callback nor a
+    coroutine, so Home Assistant runs it as an executor job, which can land after
+    the test's assertions.
+    """
     previews: list[bytes] = []
-    async_dispatcher_connect(
-        hass, f"{SIGNAL_IMAGE_UPDATED}_{TEST_ADDRESS}", previews.append
-    )
+
+    @callback
+    def _capture(jpeg: bytes) -> None:
+        previews.append(jpeg)
+
+    async_dispatcher_connect(hass, f"{SIGNAL_IMAGE_UPDATED}_{TEST_ADDRESS}", _capture)
     return previews
 
 
@@ -1363,3 +1426,255 @@ async def test_upload_to_a_probably_asleep_tag_probes_with_a_connect_deadline(
         connect_and_run.await_args.kwargs["connect_deadline"]
         == services.PROBE_CONNECT_DEADLINE_S
     )
+
+
+# --- drive modes --------------------------------------------------------------
+
+IMAGE = {
+    "media_content_id": "media-source://local/test.png",
+    "media_content_type": "image/png",
+}
+
+
+@pytest.fixture
+def mock_show_prepared(mock_opendisplay_connect: MagicMock) -> AsyncMock:
+    """Return the connected Device's display.show_prepared (the drive-mode send)."""
+    show = AsyncMock(return_value=25)
+    mock_opendisplay_connect.return_value.display.show_prepared = show
+    return show
+
+
+async def _upload(hass: HomeAssistant, entry: MockConfigEntry, **data) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        "upload_image",
+        {"device_id": _device_id(hass, entry), "image": IMAGE, **data},
+        blocking=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+async def test_upload_image_uses_the_selected_drive_mode(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+) -> None:
+    """With the select on colour16 the frame is encoded and sent in that mode."""
+    mock_config_entry.runtime_data.drive_mode = "colour16"
+    previews = _capture_previews(hass)
+
+    await _upload(hass, mock_config_entry)
+
+    prepared = mock_show_prepared.await_args.args[0]
+    assert isinstance(prepared, DriveModeImage)
+    assert prepared.mode.name == "colour16"
+    assert prepared.mode.passes == 3
+    assert (
+        mock_show_prepared.await_args.kwargs["state"]
+        is mock_config_entry.runtime_data.partial_state
+    )
+    mock_upload_device.upload_prepared_image.assert_not_called()
+    assert previews  # the preview of the drive-mode frame reached the image entity
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+@pytest.mark.parametrize(
+    ("selected", "override", "drive_path"),
+    [
+        ("colour16", "default", False),  # default forces the ordinary path
+        (None, "Colour16", True),  # names match case-insensitively
+        ("colour16", "", True),  # empty is "not given": the select decides
+    ],
+)
+async def test_the_drive_mode_override(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+    selected: str | None,
+    override: str,
+    drive_path: bool,
+) -> None:
+    """The service's drive_mode overrides the select for one call."""
+    mock_config_entry.runtime_data.drive_mode = selected
+
+    await _upload(hass, mock_config_entry, drive_mode=override)
+
+    assert mock_show_prepared.await_count == (1 if drive_path else 0)
+    assert mock_upload_device.upload_prepared_image.await_count == (
+        0 if drive_path else 1
+    )
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+async def test_an_unknown_drive_mode_lists_the_available_ones(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+) -> None:
+    """A name the config does not declare is refused before any work."""
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await _upload(hass, mock_config_entry, drive_mode="sepia")
+
+    assert exc_info.value.translation_key == "unknown_drive_mode"
+    assert exc_info.value.translation_placeholders == {
+        "drive_mode": "sepia",
+        "available": "default, colour16",
+    }
+    mock_show_prepared.assert_not_awaited()
+    mock_upload_device.upload_prepared_image.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+@pytest.mark.parametrize(
+    ("option", "data"),
+    [
+        ("tone_compression", {"tone_compression": 40}),
+        ("refine_dithering", {"refine_dithering": True}),
+    ],
+)
+async def test_options_the_drive_path_cannot_apply_are_refused(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+    option: str,
+    data: dict,
+) -> None:
+    """Tone compression and refined dithering do not apply to a drive mode."""
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await _upload(hass, mock_config_entry, drive_mode="colour16", **data)
+
+    assert exc_info.value.translation_key == "drive_mode_unsupported_option"
+    assert exc_info.value.translation_placeholders == {
+        "option": option,
+        "drive_mode": "colour16",
+    }
+    mock_show_prepared.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+@pytest.mark.parametrize(("temp_c", "shown"), [(24, "24 °C"), (None, "unknown")])
+async def test_a_substituted_drive_mode_is_reported(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+    temp_c: int | None,
+    shown: str,
+) -> None:
+    """Outside the mode's temperature window the device runs mode 0: nothing is drawn."""
+    mock_show_prepared.side_effect = DriveModeSubstitutedError("colour16", 0, temp_c)
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await _upload(hass, mock_config_entry, drive_mode="colour16")
+
+    assert exc_info.value.translation_key == "drive_mode_substituted"
+    assert exc_info.value.translation_placeholders == {
+        "drive_mode": "colour16",
+        "temperature": shown,
+    }
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+async def test_a_frame_for_a_mode_the_device_redefined_is_reported(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+) -> None:
+    """show_prepared refuses frames for a mode the connected device defines differently."""
+    mock_show_prepared.side_effect = ValueError("prepare them again")
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await _upload(hass, mock_config_entry, drive_mode="colour16")
+
+    assert exc_info.value.translation_key == "drive_mode_changed"
+
+
+@pytest.mark.parametrize(
+    ("device_config", "firmware_version"),
+    [(make_drive_mode_device_config(), FIRMWARE_V3)],
+)
+async def test_drawcustom_in_a_drive_mode(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    mock_show_prepared: AsyncMock,
+) -> None:
+    """Drawcustom takes the same override, and a dry run only previews it."""
+    previews = _capture_previews(hass)
+    call = {
+        "device_id": [_device_id(hass, mock_config_entry)],
+        "payload": [{"type": "text", "value": "hi"}],
+        "drive_mode": "colour16",
+    }
+
+    dry = await hass.services.async_call(
+        DOMAIN,
+        "drawcustom",
+        {**call, "dry-run": True},
+        blocking=True,
+        return_response=True,
+    )
+    assert dry["status"] == "dry_run"
+    assert len(previews) == 1
+    mock_show_prepared.assert_not_awaited()
+
+    sent = await hass.services.async_call(
+        DOMAIN, "drawcustom", call, blocking=True, return_response=True
+    )
+    assert sent["status"] == "delivered"
+    assert mock_show_prepared.await_args.args[0].mode.name == "colour16"
+    mock_upload_device.upload_prepared_image.assert_not_called()
+
+
+@pytest.mark.parametrize("device_config", [make_drive_mode_device_config()])
+@pytest.mark.parametrize(
+    ("firmware_version", "override", "available"),
+    [
+        (FIRMWARE_VERSION, "colour16", "default"),  # 1.2.3 cannot draw in a drive mode
+        (FIRMWARE_V3, "full", "default, colour16"),  # mode 0 is "default"
+    ],
+    ids=["before-firmware-3", "mode-0"],
+)
+async def test_no_drive_mode_before_firmware_3_or_for_mode_0(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_resolve_media: MagicMock,
+    mock_show_prepared: AsyncMock,
+    override: str,
+    available: str,
+) -> None:
+    """The override accepts only what the select offers: none before 3.0, and never mode 0."""
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await _upload(hass, mock_config_entry, drive_mode=override)
+
+    assert exc_info.value.translation_key == "unknown_drive_mode"
+    assert exc_info.value.translation_placeholders["available"] == available
+    mock_show_prepared.assert_not_awaited()

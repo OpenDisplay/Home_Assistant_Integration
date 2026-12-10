@@ -1831,6 +1831,18 @@ wheels = [
 ]
 
 [[package]]
+name = "nrf-ota"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "bleak" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9a/28/9a3d494c92ea07315f309e919b853492f946898a11633a4d88f052964823/nrf_ota-0.6.0.tar.gz", hash = "sha256:86dc1d01b5048590498b3d4a55fb72c6ed9fd1404c0fa79d7eae278b0932bd1c", size = 86057, upload-time = "2026-12-09T23:19:28.588Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3e/07/cd7b301864c7216ae186d12aa613e01b30544e469e98cdcd6bcf9e2ac9d2/nrf_ota-0.6.0-py3-none-any.whl", hash = "sha256:3a1a8ca3fadcbc72b73aaebc928475032ac46a549ec57be6a8e9d8c6f2ab114c", size = 27386, upload-time = "2026-12-09T23:19:27.284Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.3.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1881,7 +1893,7 @@ version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "odl-renderer" },
-    { name = "py-opendisplay", extra = ["silabs-ota"] },
+    { name = "py-opendisplay", extra = ["silabs-ota", "usb"] },
 ]
 
 [package.dev-dependencies]
@@ -1905,7 +1917,7 @@ min-ha = [
 [package.metadata]
 requires-dist = [
     { name = "odl-renderer", specifier = "==0.5.17" },
-    { name = "py-opendisplay", extras = ["silabs-ota"], specifier = "==8.10.1" },
+    { name = "py-opendisplay", extras = ["silabs-ota", "usb"], specifier = "==8.15.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2162,7 +2174,7 @@ wheels = [
 
 [[package]]
 name = "py-opendisplay"
-version = "8.10.1"
+version = "8.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bleak" },
@@ -2172,14 +2184,18 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a1/5b/5fe1642c97a2fff8431164ffad179973ed22ef9d1a14dadad5a88f939a19/py_opendisplay-8.10.1.tar.gz", hash = "sha256:61fd89053e90f990803aaa7086cad7f2f7b38c8113fdf9fe780a6ae67c643f98", size = 885560, upload-time = "2026-12-07T16:54:43.797Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/96/ec/7dfa5fad116969a9d0893d0dbe692936bc1dcd240983c1d5addaba5a3c82/py_opendisplay-8.15.0.tar.gz", hash = "sha256:7c0f3405eb22b3d6b44ef40e86c738628b76a90e674036c3fc31241e70990250", size = 929885, upload-time = "2026-12-10T10:22:44.91Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a5/b2/2ec25702735cc4254ff129bb47562bd1cb137246c8e72ac89239da0b9b22/py_opendisplay-8.10.1-py3-none-any.whl", hash = "sha256:ce5383f3e377f47e1523fde27d5add555edde978d2cea7d8808e343b339e45eb", size = 397032, upload-time = "2026-12-07T16:54:42.209Z" },
+    { url = "https://files.pythonhosted.org/packages/52/04/e7049ea7231a02dbbcd0aaebf6cae6c903c4e6d4313a94045ef3bdd7db84/py_opendisplay-8.15.0-py3-none-any.whl", hash = "sha256:8897d6c58b3a26d09638f46c04bca89d1e60bb08a3be3d3dfbe61921bc132e2b", size = 416812, upload-time = "2026-12-10T10:22:43.503Z" },
 ]
 
 [package.optional-dependencies]
 silabs-ota = [
     { name = "silabs-ble-ota" },
+]
+usb = [
+    { name = "nrf-ota" },
+    { name = "serialx" },
 ]
 
 [[package]]

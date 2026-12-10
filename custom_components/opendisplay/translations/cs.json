@@ -87,6 +87,14 @@
         "name": "Obsah displeje"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Režim zobrazení",
+        "state": {
+          "default": "Výchozí"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Napětí baterie"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "Zařízení je v režimu spánku a nelze jej nyní aktualizovat. Probudit (stisknout tlačítko nebo počkat na další plánovanou kontrolu) a znovu spustit aktualizaci."
+    },
+    "drive_mode_changed": {
+      "message": "Zařízení již neoznamuje režim jízdy {drive_mode}, jak to dělalo při přípravě obrázku. Znovu načíst zařízení a zkusit to znovu."
+    },
+    "drive_mode_substituted": {
+      "message": "Zařízení nevykreslilo v režimu jízdy {drive_mode}: při {temperature} je mimo teplotní rozsah režimu. Nic nebylo odesláno."
+    },
+    "drive_mode_unencodable": {
+      "message": "Obrázek nelze připravit pro režim jízdy {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "Volba {option} nelze použít s režimem jízdy {drive_mode}, který ji nepoužívá. Nechat prázdné nebo použít výchozí režim jízdy."
     },
     "firmware_other_major": {
       "message": "Firmware {version} je nová hlavní verze. Přechod na ni vyžaduje kroky, které Home Assistant nemůže provést, proto ji nainstalujte mimo Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Nepodařilo se připojit k zařízení OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "Zařízení nemá režim jízdy pojmenovaný {drive_mode}. K dispozici: {available}."
     },
     "upload_error": {
       "message": "Nepodařilo se nahrát na displej: {error}"
@@ -300,11 +323,11 @@
           "name": "Zařízení"
         },
         "duration_ms": {
-          "description": "Doba trvání tónu v milisekundách (5-1275).",
+          "description": "Délka tónu v milisekundách (5-1275, po krocích po 5 ms).",
           "name": "Doba trvání"
         },
         "frequency_hz": {
-          "description": "Frekvence tónu v Hz (0 = ticho). Přehrává se jako nejbližší čtvrttón; frekvence mimo rozsah bzučáku jsou posunuty o oktávy, aby se vešly.",
+          "description": "Frekvence tónu v Hz (0 = ticho). Přehrává se jako nejbližší čtvrt tónu; frekvence mimo hranice přehrávání bzučáku (asi 403 až 11840 Hz) jsou posunuty o oktávy, aby se vešly.",
           "name": "Frekvence"
         },
         "instance": {
@@ -399,6 +422,10 @@
           "description": "Algoritmus ditheringu pro převod barevné palety.",
           "name": "Režim ditheringu"
         },
+        "drive_mode": {
+          "description": "Název režimu jízdy, který deklaruje konfigurace displeje, například colour16, pouze pro tento volání. Nechat prázdné pro použití nastavení režimu zobrazení zařízení; výchozí používá standardní obnovu. Nelze kombinovat s kompresí tónu nebo vylepšeným ditheringem.",
+          "name": "Režim jízdy"
+        },
         "dry-run": {
           "description": "Vygenerovat obrázek bez nahrání do zařízení.",
           "name": "Zkušební běh"
@@ -411,6 +438,10 @@
           "description": "Pole kreslících prvků.",
           "name": "Obsah"
         },
+        "refine_dithering": {
+          "description": "Vylepšuje ditheringový obraz podle toho, jak je vnímán z běžné vzdálenosti, což obvykle věrněji reprodukuje barvy a tóny. Trvá výrazně déle než obyčejný dithering.",
+          "name": "Vylepšit dithering"
+        },
         "refresh_type": {
           "description": "Režim obnovy displeje. Částečná aktualizace mění jen změněnou oblast bez blikání; automaticky přepne na úplnou obnovu, pokud není možná.",
           "name": "Typ obnovy"
@@ -418,6 +449,10 @@
         "rotate": {
           "description": "Otočení po směru hodinových ručiček ve stupních.",
           "name": "Rotace"
+        },
+        "tone_compression": {
+          "description": "Síla komprese dynamického rozsahu. Nechat prázdné pro žádnou kompresi.",
+          "name": "Kompresní tón"
         }
       },
       "name": "Nakreslit vlastní obrázek"
@@ -466,6 +501,10 @@
         "dither_mode": {
           "description": "Algoritmus ditheringu pro převod obrázku na barevnou paletu displeje.",
           "name": "Režim ditheringu"
+        },
+        "drive_mode": {
+          "description": "Název režimu jízdy, který deklaruje konfigurace displeje, například colour16, pouze pro tento volání. Nechat prázdné pro použití nastavení režimu zobrazení zařízení; výchozí používá standardní obnovu. Nelze kombinovat s kompresí tónu nebo vylepšeným ditheringem.",
+          "name": "Režim jízdy"
         },
         "fit_mode": {
           "description": "Způsob přizpůsobení obrázku rozměrům displeje.",

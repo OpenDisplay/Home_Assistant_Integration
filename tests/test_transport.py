@@ -1,7 +1,7 @@
 """Test the WiFi/BLE transport resolver.
 
 The resolver's connection touchpoints (async_ble_device_from_address and
-OpenDisplayDevice) are patched in the transport module namespace. Everything
+connect) are patched in the transport module namespace. Everything
 else runs against a really-set-up config entry, so the runtime_data fields the
 resolver reads and writes are the real dataclass rather than a stand-in.
 """
@@ -165,7 +165,9 @@ async def test_wifi_preferred_when_fresh(
         )
 
     assert result == TRANSPORT_WIFI
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
     assert "host" in calls[0]
     assert "address" not in calls[0]
     assert len(calls) == 1  # BLE was never attempted
@@ -210,7 +212,9 @@ async def test_wifi_failure_falls_back_to_ble(
 
     assert result == TRANSPORT_BLE
     # The same action ran exactly once, over BLE, after the WiFi attempt raised.
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
     assert entry.runtime_data.last_transport == TRANSPORT_BLE
 
 
@@ -315,7 +319,9 @@ async def test_connect_deadline_does_not_bound_the_action(
         )
 
     assert result == TRANSPORT_BLE
-    action.assert_awaited_once_with(device)
+    action.assert_awaited_once()
+    # The action gets connect()'s Device, which wraps the legacy device.
+    assert action.await_args.args[0].legacy is device
 
 
 async def test_the_key_reaches_connect(
@@ -339,3 +345,43 @@ async def test_the_key_reaches_connect(
 
     assert calls[0]["encryption_key"] == b"\x01" * 16
     assert isinstance(calls[0]["key_store"], EntryKeyStore)
+
+
+# -- the config kept from setup (issue #206) ---------------------------------
+
+
+async def _connect_kwargs(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> dict[str, Any]:
+    calls: list[dict[str, Any]] = []
+
+    def _factory(**kwargs):
+        calls.append(kwargs)
+        return _async_ctx(MagicMock())
+
+    with connects_via(_factory):
+        await async_run_with_fallback(
+            hass, entry, AsyncMock(), encryption_key=None, ble_unavailable=RuntimeError
+        )
+    assert len(calls) == 1
+    return calls[0]
+
+
+async def test_the_config_from_setup_is_handed_to_connect(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A config read is a burst a proxy can lose chunks of; the kept one is reused."""
+    kwargs = await _connect_kwargs(hass, entry)
+
+    assert kwargs["config"] is entry.runtime_data.device_config
+
+
+async def test_a_pending_resync_reads_the_config_again(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """After a reboot (or a wake) the device may have changed: no kept config then."""
+    entry.runtime_data.config_resync_pending = True
+
+    kwargs = await _connect_kwargs(hass, entry)
+
+    assert kwargs["config"] is None

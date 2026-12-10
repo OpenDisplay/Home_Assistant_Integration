@@ -87,6 +87,14 @@
         "name": "Contenido de la pantalla"
       }
     },
+    "select": {
+      "drive_mode": {
+        "name": "Modo de visualización",
+        "state": {
+          "default": "Predeterminado"
+        }
+      }
+    },
     "sensor": {
       "battery_voltage": {
         "name": "Voltaje de batería"
@@ -122,6 +130,18 @@
     },
     "device_sleeping_ota": {
       "message": "El dispositivo está en reposo y no puede actualizarse ahora. Despertarlo (presionar su botón o esperar su próxima conexión programada) y comenzar la actualización de nuevo."
+    },
+    "drive_mode_changed": {
+      "message": "El dispositivo ya no declara el modo de conducción {drive_mode} como lo hacía cuando se preparó la imagen. Recargar el dispositivo y volver a intentar."
+    },
+    "drive_mode_substituted": {
+      "message": "El dispositivo no dibujó en el modo de conducción {drive_mode}: a {temperature} está fuera del rango de temperatura del modo. No se envió nada."
+    },
+    "drive_mode_unencodable": {
+      "message": "No se puede preparar la imagen para el modo de conducción {drive_mode}: {error}"
+    },
+    "drive_mode_unsupported_option": {
+      "message": "La opción {option} no se puede usar con el modo de conducción {drive_mode}, que no la aplica. Dejar vacío o usar el modo de conducción predeterminado."
     },
     "firmware_other_major": {
       "message": "El firmware {version} es una nueva versión mayor. Actualizar a esta versión requiere pasos que Home Assistant no puede realizar, por lo que debe instalarse fuera de Home Assistant."
@@ -182,6 +202,9 @@
     },
     "setup_connection_error": {
       "message": "Error al conectar con el dispositivo OpenDisplay: {error}"
+    },
+    "unknown_drive_mode": {
+      "message": "El dispositivo no tiene un modo de conducción llamado {drive_mode}. Disponibles: {available}."
     },
     "upload_error": {
       "message": "Error al subir a la pantalla: {error}"
@@ -300,11 +323,11 @@
           "name": "Dispositivo"
         },
         "duration_ms": {
-          "description": "Duración del tono en milisegundos (5-1275).",
+          "description": "Duración del tono en milisegundos (5-1275, en pasos de 5 ms).",
           "name": "Duración"
         },
         "frequency_hz": {
-          "description": "Frecuencia del tono en Hz (0 = silencio). Se reproduce como la nota más cercana en cuartos de tono; las frecuencias fuera del rango reproducible del zumbador se ajustan por octavas para encajar.",
+          "description": "Frecuencia del tono en Hz (0 = silencio). Se reproduce como la nota más cercana en cuartos de tono; las frecuencias fuera del rango reproducible del buzzer (aproximadamente 403 a 11840 Hz) se ajustan por octavas para encajar.",
           "name": "Frecuencia"
         },
         "instance": {
@@ -399,6 +422,10 @@
           "description": "Algoritmo de tramado para la conversión de la paleta de colores.",
           "name": "Modo de tramado"
         },
+        "drive_mode": {
+          "description": "Nombre de un modo de conducción declarado en la configuración del display, por ejemplo colour16, solo para esta llamada. Dejar vacío para usar la configuración de Modo de visualización del dispositivo; el valor predeterminado usa la actualización estándar. No se puede combinar con compresión de tono ni con tramado refinado.",
+          "name": "Modo de conducción"
+        },
         "dry-run": {
           "description": "Generar imagen sin subirla al dispositivo.",
           "name": "Simulación"
@@ -411,6 +438,10 @@
           "description": "Array de elementos de dibujo.",
           "name": "Contenido"
         },
+        "refine_dithering": {
+          "description": "Refina la imagen tramada para cómo se percibe a una distancia normal de visualización, lo que típicamente reproduce colores y tonos con mayor fidelidad. Toma notablemente más tiempo que el tramado simple.",
+          "name": "Refinar tramado"
+        },
         "refresh_type": {
           "description": "Modo de actualización de pantalla. La actualización parcial solo cambia la región modificada sin parpadeo; se usa actualización completa automáticamente cuando no es posible.",
           "name": "Tipo de actualización"
@@ -418,6 +449,10 @@
         "rotate": {
           "description": "Rotación en sentido horario en grados.",
           "name": "Rotación"
+        },
+        "tone_compression": {
+          "description": "Intensidad de la compresión del rango dinámico. Dejar vacío para no comprimir.",
+          "name": "Compresión de tono"
         }
       },
       "name": "Dibujar imagen personalizada"
@@ -466,6 +501,10 @@
         "dither_mode": {
           "description": "Algoritmo de tramado para convertir la imagen a la paleta de colores del display.",
           "name": "Modo de tramado"
+        },
+        "drive_mode": {
+          "description": "Nombre de un modo de conducción declarado en la configuración del display, por ejemplo colour16, solo para esta llamada. Dejar vacío para usar la configuración de Modo de visualización del dispositivo; el valor predeterminado usa la actualización estándar. No se puede combinar con compresión de tono ni con tramado refinado.",
+          "name": "Modo de conducción"
         },
         "fit_mode": {
           "description": "Cómo se ajusta la imagen a las dimensiones del display.",

@@ -37,7 +37,8 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     BLETimeoutError,
-    OpenDisplayDevice,
+    Device,
+    DriveModeImage,
     OpenDisplayError,
     PartialState,
     RefreshMode,
@@ -73,6 +74,36 @@ DELIVERY_DEADLINE_S = 600.0
 # with a ``content_expired`` event so the failure surfaces promptly.
 MAX_DELIVERY_ATTEMPTS = 5
 
+# A frame ready to send: prepare_image()'s (uncompressed_data, compressed_data or
+# None, processed_image), or prepare_drive_mode()'s DriveModeImage for a drive mode.
+type PreparedFrame = tuple[bytes, bytes | None, Any] | DriveModeImage
+
+
+async def async_send_prepared(
+    device: Device,
+    prepared: PreparedFrame,
+    *,
+    refresh_mode: RefreshMode,
+    state: PartialState,
+) -> None:
+    """Send a prepared frame on the ordinary upload path, or in its drive mode.
+
+    Raises:
+        ValueError: A drive-mode frame for a mode the device no longer declares, or
+            declares differently; nothing was sent.
+        DriveModeSubstitutedError: The device runs another mode at its temperature.
+
+    """
+    if isinstance(prepared, DriveModeImage):
+        await device.display.show_prepared(
+            prepared, refresh_mode=refresh_mode, state=state
+        )
+    else:
+        await device.legacy.upload_prepared_image(
+            prepared, refresh_mode=refresh_mode, state=state
+        )
+
+
 # Sentinel distinguishing "no key" (None) from "malformed key" during resolve.
 _KEY_INVALID = object()
 
@@ -81,9 +112,8 @@ _KEY_INVALID = object()
 class PendingUpload:
     """A prepared image queued for delivery at the next wake."""
 
-    # (uncompressed_data, compressed_data or None, processed_image) from
-    # prepare_image() — the heavy CPU work is done once, at queue time.
-    prepared: tuple[bytes, bytes | None, Any]
+    # The heavy CPU work (dither, encode) is done once, at queue time.
+    prepared: PreparedFrame
     refresh_mode: RefreshMode
     partial_state: PartialState
     preview_jpeg: bytes
@@ -192,7 +222,7 @@ class DeliveryManager:
     def submit_upload(
         self,
         *,
-        prepared: tuple[bytes, bytes | None, Any],
+        prepared: PreparedFrame,
         refresh_mode: RefreshMode,
         partial_state: PartialState,
         preview_jpeg: bytes,
@@ -329,7 +359,7 @@ class DeliveryManager:
             self._pause_for_auth(start_reauth=False)
             return
 
-        async def _run(device: OpenDisplayDevice) -> None:
+        async def _run(device: Device) -> None:
             # Re-read pending state each invocation: if a WiFi attempt uploaded
             # then failed on resync, the BLE fallback re-runs this and must not
             # re-upload an already-delivered frame (``_drain_upload`` clears it).
@@ -356,15 +386,20 @@ class DeliveryManager:
                 ble_unavailable=lambda: BLEConnectionError("device not connectable"),
             )
 
-    async def _drain_upload(
-        self, device: OpenDisplayDevice, upload: PendingUpload
-    ) -> None:
+    async def _drain_upload(self, device: Device, upload: PendingUpload) -> None:
         """Send the queued prepared image and fire the delivered event."""
-        await device.upload_prepared_image(
-            upload.prepared,
-            refresh_mode=upload.refresh_mode,
-            state=upload.partial_state,
-        )
+        try:
+            await async_send_prepared(
+                device,
+                upload.prepared,
+                refresh_mode=upload.refresh_mode,
+                state=upload.partial_state,
+            )
+        except ValueError as err:
+            # A drive-mode frame whose mode the tag's config no longer declares, or
+            # declares differently: it can never be sent, so retrying is pointless.
+            self._give_up_upload(upload, f"drive mode changed on the device: {err}")
+            return
         if upload.cancel_deadline:
             upload.cancel_deadline()
         self._pending_upload = None
@@ -377,15 +412,16 @@ class DeliveryManager:
         self._notify_state()
         _LOGGER.info("%s: queued content delivered", self._address)
 
-    async def _drain_resync(self, device: OpenDisplayDevice) -> None:
+    async def _drain_resync(self, device: Device) -> None:
         """Re-read firmware/config over the open link and refresh the cache."""
         # Local import avoids an import cycle (__init__ imports this module).
         from . import _write_cache
 
-        fw = await device.read_firmware_version()
-        is_flex = device.is_flex
-        landing_url = device.landing_url()
-        device_config = device.config
+        legacy = device.legacy
+        fw = await legacy.read_firmware_version()
+        is_flex = legacy.is_flex
+        landing_url = legacy.landing_url()
+        device_config = legacy.config
         if device_config is None:
             return
         runtime = self._entry.runtime_data

@@ -81,6 +81,11 @@ upload_image:
           default: false
           selector:
             boolean:
+        drive_mode:
+          required: false
+          example: "colour16"
+          selector:
+            text:
 
 activate_led:
   fields:
@@ -214,8 +219,6 @@ activate_led:
           mode: slider
 
 activate_buzzer:
-  name: Activate buzzer
-  description: Plays a tone on an OpenDisplay device's buzzer.
   fields:
     device_id:
       required: true
@@ -223,8 +226,6 @@ activate_buzzer:
         device:
           integration: opendisplay
     instance:
-      name: Buzzer instance
-      description: Buzzer instance index (0-based) for devices with more than one buzzer.
       required: false
       default: 0
       selector:
@@ -233,12 +234,6 @@ activate_buzzer:
           max: 3
           mode: box
     frequency_hz:
-      name: Frequency
-      description: >
-        Tone frequency in Hz (0 = silence). Played as the nearest quarter-tone
-        note. The buzzer's playable range is roughly ~403 Hz to ~11840 Hz,
-        expressed in Hz for convenience; pitches outside that range are shifted
-        by whole octaves by the firmware to protect the speaker hardware.
       required: false
       default: 1000
       selector:
@@ -248,8 +243,6 @@ activate_buzzer:
           mode: box
           unit_of_measurement: Hz
     duration_ms:
-      name: Duration
-      description: Tone duration in milliseconds (5–1275, in 5 ms steps).
       required: false
       default: 100
       selector:
@@ -259,8 +252,6 @@ activate_buzzer:
           mode: box
           unit_of_measurement: ms
     repeats:
-      name: Repeats
-      description: Number of times to repeat the tone (1–255).
       required: false
       default: 1
       selector:
@@ -357,21 +348,15 @@ play_melody:
             - "32"
 
 drawcustom:
-  name: Draw Custom Image
-  description: Draws a custom image on one or more OpenDisplay devices
   target:
   fields:
     payload:
-      name: Payload
-      description: Drawing elements array (see drawcustom documentation)
       required: true
       example: >
         [{"type": "text", "value": "Hello!", "x": 0, "y": 0, "size": 40}]
       selector:
         object:
     background:
-      name: Background color
-      description: Background color
       required: true
       default: "white"
       example: white
@@ -384,8 +369,6 @@ drawcustom:
             - "red"
             - "yellow"
     rotate:
-      name: Rotation
-      description: Rotation in degrees (0, 90, 180, 270)
       required: true
       default: 0
       selector:
@@ -394,8 +377,6 @@ drawcustom:
           max: 270
           step: 90
     dither:
-      name: Dither mode
-      description: Dithering algorithm
       required: true
       default: "burkes"
       selector:
@@ -413,8 +394,6 @@ drawcustom:
             - "jarvis_judice_ninke"
             - "dizzy"
     refresh_type:
-      name: Refresh type
-      description: E-paper refresh mode
       required: true
       default: "full"
       selector:
@@ -425,8 +404,6 @@ drawcustom:
             - "fast"
             - "partial"
     tone_compression:
-      name: Tone compression
-      description: Tone compression strength (0–100%). Omit for no compression.
       required: false
       selector:
         number:
@@ -436,22 +413,21 @@ drawcustom:
           mode: slider
           unit_of_measurement: "%"
     measured_palette:
-      name: Use measured palette
-      description: Use the panel's measured color palette when available. Turn off to dither against the theoretical color scheme. No effect on panels without measured data.
       required: false
       default: true
       selector:
         boolean:
     refine_dithering:
-      name: Refine dithering
-      description: Refines the dithered image for how it is perceived at a normal viewing distance, which typically reproduces colors and tones more faithfully. Takes noticeably longer than plain dithering.
       required: false
       default: false
       selector:
         boolean:
+    drive_mode:
+      required: false
+      example: "colour16"
+      selector:
+        text:
     dry-run:
-      name: Dry run
-      description: Generate image without sending to device
       required: true
       default: false
       selector:

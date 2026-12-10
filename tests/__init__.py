@@ -4,11 +4,15 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from ipaddress import ip_address
+from pathlib import Path
 from time import time
 from unittest.mock import MagicMock, patch
 
 from bleak.backends.scanner import AdvertisementData
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
+from homeassistant.components.update import DOMAIN as UPDATE_DOMAIN, SERVICE_INSTALL
+from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from opendisplay import (
     BinaryInputs,
@@ -32,6 +36,7 @@ from opendisplay.models.config import (
 )
 from opendisplay.models.enums import ICType, PowerMode, SensorType
 from opendisplay.protocol import serialize_config
+from opendisplay.protocol.config_parser import parse_config_response
 from pytest_homeassistant.components.bluetooth import generate_ble_device
 
 OPENDISPLAY_MANUFACTURER_ID = 9286  # 0x2446
@@ -51,6 +56,8 @@ LANDING_URL = "https://opendisplay.org/l/?d=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 # Firmware version response: major=1, minor=2, patch=3, sha="abc123"
 FIRMWARE_VERSION = {"major": 1, "minor": 2, "patch": 3, "sha": "abc123"}
+# Firmware 3: the first that draws in a drive mode (CMD_DRIVE_WRITE_START).
+FIRMWARE_V3 = {"major": 3, "minor": 3, "patch": 2, "sha": "abc123"}
 
 DEVICE_CONFIG = GlobalConfig(
     system=SystemConfig(
@@ -265,6 +272,22 @@ def make_sht40_service_info(
     return make_v1_service_info(dynamic_data=bytes(dynamic))
 
 
+# py-opendisplay's BG22 test config (tests/fixtures/configs): a 184x360 BWRY display
+# whose drive modes are mode 0 "full" and "colour16" (3 passes, with its 0xB0 palette).
+DRIVE_FIXTURE_CONFIG = parse_config_response(
+    (Path(__file__).parent / "fixtures" / "bg22_alpha_drive_packets.bin").read_bytes()
+)
+
+
+def make_drive_mode_device_config() -> GlobalConfig:
+    """Return DEVICE_CONFIG with the fixture's display and drive packets (colour16)."""
+    return replace(
+        DEVICE_CONFIG,
+        displays=DRIVE_FIXTURE_CONFIG.displays,
+        length_prefixed_packets=DRIVE_FIXTURE_CONFIG.length_prefixed_packets,
+    )
+
+
 def make_sleepy_device_config() -> GlobalConfig:
     """Return a GlobalConfig for a battery tag that deep-sleeps between wakes."""
     return GlobalConfig(
@@ -374,6 +397,14 @@ def make_nfc_device_config(enabled: bool = True, sleepy: bool = False) -> Global
 
 OTA_REPO = "OpenDisplay/Firmware_Silabs"
 GITHUB_LATEST = f"https://api.github.com/repos/{OTA_REPO}/releases/latest"
+UPDATE_ENTITY = "update.opendisplay_1234_firmware"
+
+
+async def install_update(hass: HomeAssistant) -> None:
+    """Press Install on the firmware update entity, waiting for the result."""
+    await hass.services.async_call(
+        UPDATE_DOMAIN, SERVICE_INSTALL, {ATTR_ENTITY_ID: UPDATE_ENTITY}, blocking=True
+    )
 
 
 def make_ota_device_config(sleepy: bool = False) -> GlobalConfig:
@@ -518,11 +549,16 @@ def ble_unreachable() -> Iterator[None]:
 
 
 def _connected(inner):
-    """Wrap a context yielding the legacy device as ``connect()`` does: ``dev.legacy``."""
+    """Wrap a context yielding the legacy device as ``connect()`` does: ``dev.legacy``.
+
+    The Device's ``display`` is the test device's own, so a test sets
+    ``display.show_prepared`` on the one mock it hands in.
+    """
     ctx = MagicMock()
 
     async def _aenter(*_args):
-        return MagicMock(legacy=await inner.__aenter__())
+        device = await inner.__aenter__()
+        return MagicMock(legacy=device, display=getattr(device, "display", MagicMock()))
 
     async def _aexit(*args):
         return await inner.__aexit__(*args)

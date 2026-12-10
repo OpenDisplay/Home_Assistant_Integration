@@ -47,20 +47,24 @@ from opendisplay import (
     BLETimeoutError,
     BuzzerActivateConfig,
     ColorScheme,
+    Device,
     DitherMode,
+    DriveModeImage,
+    DriveModeSubstitutedError,
     FitMode,
     GlobalConfig,
+    ImageEncodingError,
     LedFlashConfig,
     LedFlashStep,
     NfcNotSupportedError,
     NfcRecordType,
     NfcWriteError,
-    OpenDisplayDevice,
     OpenDisplayError,
     PartialState,
     RefreshMode,
     Rotation,
     Sec2KeyRequiredError,
+    prepare_drive_mode,
     prepare_image,
     preview_image,
 )
@@ -70,8 +74,14 @@ if TYPE_CHECKING:
 
 from .ble_lock import ble_connection
 from .const import CONF_ENCRYPTION_KEY, DOMAIN, SIGNAL_IMAGE_UPDATED
-from .delivery import DELIVERY_DEADLINE_S, DeliveryReceipt
-from .repairs import async_display_needs_migration
+from .delivery import (
+    DELIVERY_DEADLINE_S,
+    DeliveryReceipt,
+    PreparedFrame,
+    async_send_prepared,
+)
+from .drive import resolve_drive_mode
+from .repairs import async_display_lost_settings, async_display_needs_migration
 from .transport import async_run_with_fallback
 
 ATTR_IMAGE = "image"
@@ -82,6 +92,7 @@ ATTR_FIT_MODE = "fit_mode"
 ATTR_TONE_COMPRESSION = "tone_compression"
 ATTR_REFINE_DITHERING = "refine_dithering"
 ATTR_USE_MEASURED_PALETTES = "measured_palette"
+ATTR_DRIVE_MODE = "drive_mode"
 ATTR_RECORD_TYPE = "record_type"
 ATTR_CONTENT = "content"
 ATTR_MIME_TYPE = "mime_type"
@@ -168,6 +179,7 @@ SCHEMA_UPLOAD_IMAGE = vol.Schema(
         ),
         vol.Optional(ATTR_REFINE_DITHERING, default=False): cv.boolean,
         vol.Optional(ATTR_USE_MEASURED_PALETTES, default=True): cv.boolean,
+        vol.Optional(ATTR_DRIVE_MODE): cv.string,
     }
 )
 
@@ -189,6 +201,7 @@ SCHEMA_DRAWCUSTOM = vol.Schema(
         ),
         vol.Optional(ATTR_REFINE_DITHERING, default=False): cv.boolean,
         vol.Optional(ATTR_USE_MEASURED_PALETTES, default=True): cv.boolean,
+        vol.Optional(ATTR_DRIVE_MODE): cv.string,
         vol.Optional("dry-run", default=False): cv.boolean,
     },
     extra=vol.REMOVE_EXTRA,  # silently drop legacy keys (ttl, preload_type, preload_lut, ...)
@@ -438,7 +451,7 @@ PROBE_CONNECT_DEADLINE_S = 8.0
 async def _async_connect_and_run(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
-    action: Callable[[OpenDisplayDevice], Awaitable[None]],
+    action: Callable[[Device], Awaitable[None]],
     reraise_ble: bool = False,
     *,
     connect_deadline: float | None = None,
@@ -547,6 +560,15 @@ async def _async_connect_and_run(
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="authentication_error"
         ) from err
+    except DriveModeSubstitutedError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="drive_mode_substituted",
+            translation_placeholders={
+                "drive_mode": err.requested,
+                "temperature": "unknown" if err.temp_c is None else f"{err.temp_c} °C",
+            },
+        ) from err
     except (BLEConnectionError, BLETimeoutError) as err:
         if reraise_ble:
             raise _DeviceUnavailable from err
@@ -591,6 +613,53 @@ def _prepare_frame(
     return prepared, _pil_to_jpeg(preview)
 
 
+def _prepare_drive_frame(
+    img: PILImage.Image,
+    config: GlobalConfig,
+    drive_mode: str,
+    *,
+    dither_mode: DitherMode,
+    fit: FitMode,
+    rotate: Rotation,
+    use_measured_palettes: bool,
+) -> tuple[DriveModeImage, bytes]:
+    """Encode a frame for a drive mode, plus a JPEG preview of it as the panel shows it."""
+    prepared = prepare_drive_mode(
+        img,
+        config,
+        drive_mode,
+        use_measured_palettes=use_measured_palettes,
+        dither_mode=dither_mode,
+        fit=fit,
+        rotate=rotate,
+    )
+    preview = preview_image(prepared.processed, config=config, rotate=rotate)
+    return prepared, _pil_to_jpeg(preview)
+
+
+def _check_drive_mode_options(
+    drive_mode: str | None, *, tone_compression: float | None, refine_dithering: bool
+) -> None:
+    """Refuse options the drive-mode path cannot apply, before any work.
+
+    Raises:
+        ServiceValidationError: Tone compression or refined dithering with a drive mode.
+
+    """
+    if drive_mode is None:
+        return
+    for option, used in (
+        (ATTR_TONE_COMPRESSION, tone_compression is not None),
+        (ATTR_REFINE_DITHERING, refine_dithering),
+    ):
+        if used:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="drive_mode_unsupported_option",
+                translation_placeholders={"option": option, "drive_mode": drive_mode},
+            )
+
+
 async def _async_send_image(
     hass: HomeAssistant,
     entry: OpenDisplayConfigEntry,
@@ -605,13 +674,16 @@ async def _async_send_image(
     use_measured_palettes: bool = True,
     refine_dithering: bool = False,
     dry_run: bool = False,
+    drive_mode: str | None = None,
 ) -> DeliveryReceipt:
     """Upload a PIL image, delivering live or queuing it for the next wake.
 
     Returns a receipt describing whether the frame was delivered immediately or
     queued (for a sleeping device). Non-sleepy devices always deliver live and
     keep the original strict-failure behavior. A dry run only updates the
-    preview with the dithered frame.
+    preview with the dithered frame. With ``drive_mode`` the frame is encoded
+    for and sent in that mode of the device's config; ``tone`` and
+    ``refine_dithering`` do not apply to it (see _check_drive_mode_options).
     """
     # Split the upload into its heavy CPU half and its BLE-I/O half. The CPU
     # work (rotate + fit + dither + encode + zlib on a full frame) is offloaded
@@ -629,20 +701,42 @@ async def _async_send_image(
         if display_cfg
         else True
     )
-    prepared, jpeg = await hass.async_add_executor_job(
-        functools.partial(
-            _prepare_frame,
-            img,
-            config,
-            compress=supports_compression,
-            dither_mode=dither_mode,
-            fit=fit,
-            tone=tone,
-            rotate=rotate,
-            use_measured_palettes=use_measured_palettes,
-            refine_dithering=refine_dithering,
+    prepared: PreparedFrame
+    if drive_mode is not None:
+        try:
+            prepared, jpeg = await hass.async_add_executor_job(
+                functools.partial(
+                    _prepare_drive_frame,
+                    img,
+                    config,
+                    drive_mode,
+                    dither_mode=dither_mode,
+                    fit=fit,
+                    rotate=rotate,
+                    use_measured_palettes=use_measured_palettes,
+                )
+            )
+        except ImageEncodingError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="drive_mode_unencodable",
+                translation_placeholders={"drive_mode": drive_mode, "error": str(err)},
+            ) from err
+    else:
+        prepared, jpeg = await hass.async_add_executor_job(
+            functools.partial(
+                _prepare_frame,
+                img,
+                config,
+                compress=supports_compression,
+                dither_mode=dither_mode,
+                fit=fit,
+                tone=tone,
+                rotate=rotate,
+                use_measured_palettes=use_measured_palettes,
+                refine_dithering=refine_dithering,
+            )
         )
-    )
     if dry_run:
         async_dispatcher_send(hass, f"{SIGNAL_IMAGE_UPDATED}_{entry.unique_id}", jpeg)
         return DeliveryReceipt(status="dry_run", expires_at=None)
@@ -650,6 +744,12 @@ async def _async_send_image(
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="needs_migration",
+            translation_placeholders={"name": entry.title},
+        )
+    if async_display_lost_settings(hass, entry):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="settings_lost",
             translation_placeholders={"name": entry.title},
         )
 
@@ -660,7 +760,10 @@ async def _async_send_image(
     # the region to the full frame on panels that require it
     # (partial_update_support=2, see OpenDisplay/Firmware#80).
     runtime = entry.runtime_data
-    if refresh_mode is not RefreshMode.PARTIAL:
+    # A drive mode keeps the state: one that draws on a rectangle or holds
+    # unchanged pixels diffs against the frame it records (py-opendisplay
+    # show_prepared), and the library tells the two kinds of frame apart.
+    if drive_mode is None and refresh_mode is not RefreshMode.PARTIAL:
         runtime.partial_state = PartialState()
     state = runtime.partial_state
 
@@ -681,10 +784,19 @@ async def _async_send_image(
             device_id=device_id,
         )
 
-    async def _upload(device: OpenDisplayDevice) -> None:
-        await device.upload_prepared_image(
-            prepared, refresh_mode=refresh_mode, state=state
-        )
+    async def _upload(device: Device) -> None:
+        try:
+            await async_send_prepared(
+                device, prepared, refresh_mode=refresh_mode, state=state
+            )
+        except (
+            ValueError
+        ) as err:  # the device's config changed since this frame was encoded
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="drive_mode_changed",
+                translation_placeholders={"drive_mode": str(drive_mode)},
+            ) from err
 
     # Freshness gate: a probably-asleep tag will not usually answer a live
     # connect. Instead of queuing blind, spend one short connect attempt (the
@@ -761,6 +873,12 @@ async def _async_upload_image(call: ServiceCall) -> ServiceResponse:
         tone_compression_pct / 100.0 if tone_compression_pct is not None else 0.0
     )
     use_measured_palettes: bool = call.data[ATTR_USE_MEASURED_PALETTES]
+    drive_mode = resolve_drive_mode(entry.runtime_data, call.data.get(ATTR_DRIVE_MODE))
+    _check_drive_mode_options(
+        drive_mode,
+        tone_compression=tone_compression_pct,
+        refine_dithering=call.data[ATTR_REFINE_DITHERING],
+    )
 
     # A plain URL (e.g. an automation pushing a rendered snapshot) must be
     # explicitly allowlisted; media-source items are already trusted.
@@ -807,6 +925,7 @@ async def _async_upload_image(call: ServiceCall) -> ServiceResponse:
             rotate=rotation,
             use_measured_palettes=use_measured_palettes,
             refine_dithering=call.data[ATTR_REFINE_DITHERING],
+            drive_mode=drive_mode,
         )
         return _receipt_response(receipt)
     except asyncio.CancelledError:
@@ -985,6 +1104,12 @@ async def _drawcustom_for_device(
     hass: HomeAssistant, device_id: str, call: ServiceCall
 ) -> DeliveryReceipt:
     entry = _get_entry_for_device_id(hass, device_id)
+    drive_mode = resolve_drive_mode(entry.runtime_data, call.data.get(ATTR_DRIVE_MODE))
+    _check_drive_mode_options(
+        drive_mode,
+        tone_compression=call.data.get(ATTR_TONE_COMPRESSION),
+        refine_dithering=call.data[ATTR_REFINE_DITHERING],
+    )
     display = entry.runtime_data.device_config.displays[0]
     cs = display.color_scheme_enum
     color_scheme = cs if isinstance(cs, ColorScheme) else ColorScheme.from_value(cs)
@@ -1038,6 +1163,7 @@ async def _drawcustom_for_device(
         use_measured_palettes=use_measured_palettes,
         refine_dithering=call.data[ATTR_REFINE_DITHERING],
         dry_run=call.data["dry-run"],
+        drive_mode=drive_mode,
     )
 
 
@@ -1096,8 +1222,8 @@ async def _async_activate_led(call: ServiceCall) -> None:
     )
     instance: int = call.data["instance"]
 
-    async def _led(device: OpenDisplayDevice) -> None:
-        await device.activate_led(instance, flash_config)
+    async def _led(device: Device) -> None:
+        await device.legacy.activate_led(instance, flash_config)
 
     await _async_connect_and_run(call.hass, entry, _led)
 
@@ -1119,8 +1245,8 @@ async def _async_activate_buzzer(call: ServiceCall) -> None:
     )
     instance: int = call.data["instance"]
 
-    async def _buzz(device: OpenDisplayDevice) -> None:
-        await device.activate_buzzer(instance, buzz_config)
+    async def _buzz(device: Device) -> None:
+        await device.legacy.activate_buzzer(instance, buzz_config)
 
     await _async_connect_and_run(call.hass, entry, _buzz)
 
@@ -1191,7 +1317,7 @@ async def _async_write_nfc(call: ServiceCall) -> None:
             },
         )
 
-    async def _nfc(device: OpenDisplayDevice) -> None:
+    async def _nfc(device: Device) -> None:
         _LOGGER.debug(
             "%s: writing NFC %s record",
             device_id,
@@ -1199,12 +1325,12 @@ async def _async_write_nfc(call: ServiceCall) -> None:
         )
         try:
             if record_type == "url":
-                await device.write_nfc_url(content)
+                await device.legacy.write_nfc_url(content)
             elif record_type == "text":
-                await device.write_nfc_text(content)
+                await device.legacy.write_nfc_text(content)
             else:  # mime
                 assert effective_mime_type is not None
-                await device.write_nfc_mime(effective_mime_type, content)
+                await device.legacy.write_nfc_mime(effective_mime_type, content)
         except NfcNotSupportedError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -1247,8 +1373,8 @@ async def _async_play_melody(call: ServiceCall) -> None:
         ) from err
     instance: int = call.data["instance"]
 
-    async def _buzz(device: OpenDisplayDevice) -> None:
-        await device.activate_buzzer(instance, buzz_config)
+    async def _buzz(device: Device) -> None:
+        await device.legacy.activate_buzzer(instance, buzz_config)
 
     await _async_connect_and_run(call.hass, entry, _buzz)
 
