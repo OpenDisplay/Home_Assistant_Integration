@@ -3,9 +3,12 @@
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import replace
 import hashlib
+import io
 import json
+import struct
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+import zipfile
 
 from homeassistant.components.update import (
     ATTR_INSTALLED_VERSION,
@@ -19,18 +22,28 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from opendisplay import GlobalConfig
 from opendisplay.firmware import UsbInstallError
+from opendisplay.firmware.install_config import FACTORY_CONFIG_MAGIC, _crc16
 from opendisplay.models.enums import ICType
 from opendisplay.models.firmware import FirmwareVersion, firmware_release_repo
+from opendisplay.setup.configure import find_secrets, strip_secrets
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.opendisplay.update import _move_summary_usb
+from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY
+from custom_components.opendisplay.update import _install_config, _move_summary_usb
 
-from . import DEVICE_CONFIG, UPDATE_ENTITY, install_update, make_service_info
+from . import (
+    DEVICE_CONFIG,
+    ENCRYPTION_KEY,
+    UPDATE_ENTITY,
+    install_update,
+    make_service_info,
+)
 
 V2 = FirmwareVersion(major=2, minor=27, patch=1, sha="b21bd1f")
+V3_TARGET = FirmwareVersion(major=3, minor=4, patch=0, sha="")
 NRF52840_CONFIG: GlobalConfig = replace(
     DEVICE_CONFIG, system=replace(DEVICE_CONFIG.system, ic_type=ICType.NRF52840)
 )
@@ -50,10 +63,62 @@ PACKAGES = {
     "opendisplay-xiao_nrf52840-usb-2-install.zip": b"install package" * 4,
 }
 PANEL = "EP73_SPECTRA_800x480"
+IMAGE_BASE = 0x1000
+AREA = {"offset": 0x7B000, "size": 8192}
 
 
-def _manifest() -> dict[str, Any]:
-    """Return a Firmware_Unified manifest whose nRF52840 board moves only over USB."""
+def _step2_zip(image: bytes = b"Z" * 4096) -> bytes:
+    """Return a step-2 package as adafruit-nrfutil makes it: dfu 0.5, one SoftDevice id."""
+    crc = _crc16(image)
+    manifest = {
+        "manifest": {
+            "application": {
+                "bin_file": "a.bin",
+                "dat_file": "a.dat",
+                "init_packet_data": {"firmware_crc16": crc},
+            }
+        }
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("manifest.json", json.dumps(manifest))
+        z.writestr("a.bin", image)
+        z.writestr(
+            "a.dat", struct.pack("<HHIHHH", 0x52, 0xFFFF, 0xFFFFFFFF, 1, 0xFFFE, crc)
+        )
+    return out.getvalue()
+
+
+AREA_PACKAGES = {
+    "opendisplay-xiao_nrf52840-usb-1-sd-erase.zip": b"sd-erase package",
+    "opendisplay-xiao_nrf52840-usb-2-install.zip": _step2_zip(),
+}
+
+
+def _burned_record(package: bytes) -> bytes | None:
+    """Return the install-time config record the step-2 package carries, or None."""
+    with zipfile.ZipFile(io.BytesIO(package)) as z:
+        image = z.read("a.bin")
+    record = image[AREA["offset"] - IMAGE_BASE :]
+    if len(record) < 8 or struct.unpack("<I", record[:4])[0] != FACTORY_CONFIG_MAGIC:
+        return None
+    return record
+
+
+def _manifest(
+    packages: dict[str, bytes] = PACKAGES, area: dict[str, int] | None = None
+) -> dict[str, Any]:
+    """Return a Firmware_Unified manifest whose nRF52840 board moves only over USB.
+
+    ``area`` adds the install-time config area to its usb-install flow.
+    """
+    usb_install: dict[str, Any] = {
+        "files": list(packages),
+        "protocol": "adafruit-serial-dfu",
+        "erases_config": True,
+    }
+    if area is not None:
+        usb_install["factory_config"] = area
     return {
         "schema": "opendisplay-release/1",
         "version": TAG,
@@ -68,11 +133,7 @@ def _manifest() -> dict[str, Any]:
                         "files": ["opendisplay-xiao_nrf52840-ota.bin"],
                         "protocol": "mcumgr-smp",
                     },
-                    "usb-install": {
-                        "files": list(PACKAGES),
-                        "protocol": "adafruit-serial-dfu",
-                        "erases_config": True,
-                    },
+                    "usb-install": usb_install,
                 },
             }
         ],
@@ -83,8 +144,9 @@ def _manifest() -> dict[str, Any]:
                 "type": "nrfutil-dfu-zip",
                 "size": len(data),
                 "sha256": hashlib.sha256(data).hexdigest(),
+                "load_address": IMAGE_BASE if "install" in name else 0x27000,
             }
-            for name, data in PACKAGES.items()
+            for name, data in packages.items()
         ],
     }
 
@@ -165,13 +227,31 @@ def port_events() -> Iterator[list[Callable[[set[USBDevice], set[USBDevice]], No
         yield callbacks
 
 
+@pytest.fixture
+def packages() -> dict[str, bytes]:
+    """Return the release's usb-install packages."""
+    return PACKAGES
+
+
+@pytest.fixture
+def config_area() -> dict[str, int] | None:
+    """Return the release's install-time config area; None when it has none."""
+    return None
+
+
 @pytest.fixture(autouse=True)
-def mock_github(aioclient_mock: AiohttpClientMocker) -> AiohttpClientMocker:
+def mock_github(
+    aioclient_mock: AiohttpClientMocker,
+    packages: dict[str, bytes],
+    config_area: dict[str, int] | None,
+) -> AiohttpClientMocker:
     """Serve the latest Firmware_Unified and 2.x releases, the manifest and the packages."""
     aioclient_mock.get(UNIFIED_LATEST, json={"tag_name": TAG, "body": "3.x notes"})
     aioclient_mock.get(LEGACY_LATEST, json={"tag_name": "2.27.1", "body": "2.x notes"})
-    aioclient_mock.get(DOWNLOAD + "manifest.json", text=json.dumps(_manifest()))
-    for name, data in PACKAGES.items():
+    aioclient_mock.get(
+        DOWNLOAD + "manifest.json", text=json.dumps(_manifest(packages, config_area))
+    )
+    for name, data in packages.items():
         aioclient_mock.get(DOWNLOAD + name, content=data)
     return aioclient_mock
 
@@ -328,3 +408,133 @@ def test_the_usb_summary_fits() -> None:
     """The summary names the panel and fits HA's 255-character limit."""
     assert len(_move_summary_usb("x" * 40)) <= 255
     assert "EP73" in _move_summary_usb("EP73")
+
+
+# --- the install-time config ------------------------------------------------
+
+
+@pytest.mark.parametrize("ports", [[_port()]])
+@pytest.mark.parametrize("packages", [AREA_PACKAGES])
+@pytest.mark.parametrize("config_area", [AREA])
+async def test_the_config_travels_with_the_firmware(
+    hass: HomeAssistant,
+    setup_named: Callable[[], Awaitable[None]],
+    mock_install: AsyncMock,
+) -> None:
+    """With an area in the release, the step-2 package carries the display's config.
+
+    The first boot of firmware 3 stores it and skips claim mode: no settings lost.
+    """
+    await setup_named()
+
+    with (
+        patch(
+            "custom_components.opendisplay.update._install_config",
+            return_value=strip_secrets(NRF52840_CONFIG),
+        ) as install_config,
+        patch.object(hass.config_entries, "async_schedule_reload"),
+    ):
+        await install_update(hass)
+
+    install_config.assert_called_once()
+    sent = mock_install.await_args.kwargs["packages"]
+    assert sent[0] == AREA_PACKAGES["opendisplay-xiao_nrf52840-usb-1-sd-erase.zip"]
+    assert _burned_record(sent[-1]) is not None
+
+
+@pytest.mark.parametrize("ports", [[_port()]])
+@pytest.mark.parametrize("packages", [AREA_PACKAGES])
+@pytest.mark.parametrize("config_area", [AREA])
+async def test_a_config_that_needs_the_user_is_not_installed(
+    hass: HomeAssistant,
+    setup_named: Callable[[], Awaitable[None]],
+    mock_install: AsyncMock,
+) -> None:
+    """Blocked or untested drive data: the firmware goes alone, the repair follows."""
+    await setup_named()
+
+    with (
+        patch(
+            "custom_components.opendisplay.update._install_config", return_value=None
+        ),
+        patch.object(hass.config_entries, "async_schedule_reload"),
+    ):
+        await install_update(hass)
+
+    sent = mock_install.await_args.kwargs["packages"]
+    assert sent[-1] == AREA_PACKAGES["opendisplay-xiao_nrf52840-usb-2-install.zip"]
+
+
+@pytest.mark.parametrize("ports", [[_port()]])
+@pytest.mark.parametrize("packages", [AREA_PACKAGES])
+@pytest.mark.parametrize("config_area", [AREA])
+@pytest.mark.parametrize("config_entry_data", [{CONF_ENCRYPTION_KEY: ENCRYPTION_KEY}])
+async def test_a_display_with_a_key_moves_without_its_config(
+    hass: HomeAssistant,
+    setup_named: Callable[[], Awaitable[None]],
+    mock_install: AsyncMock,
+) -> None:
+    """An installed config leaves the display unclaimed: Home Assistant's key would be stale."""
+    await setup_named()
+
+    with (
+        patch(
+            "custom_components.opendisplay.update._install_config",
+            return_value=strip_secrets(NRF52840_CONFIG),
+        ) as install_config,
+        patch.object(hass.config_entries, "async_schedule_reload"),
+    ):
+        await install_update(hass)
+
+    install_config.assert_not_called()
+    sent = mock_install.await_args.kwargs["packages"]
+    assert sent[-1] == AREA_PACKAGES["opendisplay-xiao_nrf52840-usb-2-install.zip"]
+
+
+@pytest.mark.parametrize("ports", [[_port()]])
+async def test_a_release_without_an_area_moves_without_the_config(
+    hass: HomeAssistant,
+    setup_named: Callable[[], Awaitable[None]],
+    mock_install: AsyncMock,
+) -> None:
+    """No area in the release: the packages go as they are."""
+    await setup_named()
+
+    with (
+        patch(
+            "custom_components.opendisplay.update._install_config",
+            return_value=strip_secrets(NRF52840_CONFIG),
+        ) as install_config,
+        patch.object(hass.config_entries, "async_schedule_reload"),
+    ):
+        await install_update(hass)
+
+    install_config.assert_not_called()
+    assert mock_install.await_args.kwargs["packages"] == list(PACKAGES.values())
+
+
+def _plan(*, blocked: bool = False, untested: bool = False) -> MagicMock:
+    return MagicMock(needed=False, blocked=blocked, needs_confirmation=untested)
+
+
+@pytest.mark.parametrize(
+    ("blocked", "untested"), [(True, False), (False, True)], ids=["blocked", "untested"]
+)
+def test_drive_data_that_needs_the_user_stays_out_of_the_install(
+    blocked: bool, untested: bool
+) -> None:
+    """The user decides on blocked or untested drive data, after the move."""
+    with patch(
+        "custom_components.opendisplay.update.plan_move",
+        return_value=_plan(blocked=blocked, untested=untested),
+    ):
+        assert _install_config(NRF52840_CONFIG, V3_TARGET) is None
+
+
+def test_the_installed_config_carries_no_secret() -> None:
+    """An unclaimed display refuses a record with a key in it as a whole."""
+    with patch("custom_components.opendisplay.update.plan_move", return_value=_plan()):
+        config = _install_config(NRF52840_CONFIG, V3_TARGET)
+
+    assert config is not None
+    assert find_secrets(config) == []
