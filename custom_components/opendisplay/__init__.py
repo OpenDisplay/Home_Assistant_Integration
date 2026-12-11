@@ -1,4 +1,4 @@
-"""Integration for OpenDisplay BLE e-paper displays."""
+"""Integration for OpenDisplay e-paper displays."""
 
 import asyncio
 from collections.abc import Callable
@@ -45,6 +45,7 @@ from .ble_lock import async_get_ble_lock, ble_connection
 from .const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
+    CONF_LAN_ONLY,
     CONF_RESTORE_SETTINGS,
     DOMAIN,
     SETUP_DEADLINE_S,
@@ -61,7 +62,7 @@ from .repairs import (
 )
 from .services import async_setup_services
 from .sleep import SleepProfile
-from .transport import last_mdns_sighting
+from .transport import last_mdns_sighting, resolve_transport
 
 if TYPE_CHECKING:
     from opendisplay.models import FirmwareVersion
@@ -316,11 +317,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     if TYPE_CHECKING:
         assert address is not None
 
-    ble_device = async_ble_device_from_address(hass, address, connectable=True)
+    addressing: dict[str, Any]
+    lan_only = bool(entry.data.get(CONF_LAN_ONLY))
+    if lan_only:
+        transport = resolve_transport(entry)
+        if transport.host is None:
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN,
+                translation_key="setup_connection_error",
+                translation_placeholders={
+                    "error": "LAN-only entry has no configured host"
+                },
+            )
+        ble_device = None
+        addressing = {
+            "host": transport.host,
+            "port": transport.port,
+            "tls": transport.tls,
+        }
+    else:
+        ble_device = async_ble_device_from_address(hass, address, connectable=True)
+        addressing = {"address": address, "ble_device": ble_device}
     from_cache = False
     settings_lost = False
 
-    if ble_device is None:
+    if ble_device is None and not lan_only:
         cached = _cache_setup_if_sleepy(entry)
         if cached is None:
             raise ConfigEntryNotReady(
@@ -352,8 +373,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 async with (
                     ble_connection(address, "setup interrogation"),
                     connect(
-                        address=address,
-                        ble_device=ble_device,
+                        **addressing,
                         encryption_key=encryption_key,
                         # Lets the library replace a key migrated from 2.x (§ 10.5).
                         key_store=EntryKeyStore(hass, entry),
@@ -366,13 +386,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     # and the config, so a display without one has none.
                     landing_url = (
                         device.legacy.landing_url()
-                        if stored_config is not None
+                        if stored_config is not None and not lan_only
                         else None
                     )
                     needs_migration = device.profile.needs_migration
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
-                    firmware_update_offered = device.profile.permissions.firmware_update
+                    firmware_update_offered = (
+                        not lan_only and device.profile.permissions.firmware_update
+                    )
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -392,7 +414,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
             BLEConnectionError,
             BLETimeoutError,
             OpenDisplayError,
-            TimeoutError,
+            OSError,
         ) as err:
             cached = _cache_setup_if_sleepy(entry)
             if cached is None:
@@ -449,6 +471,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     )
     dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, address)} if lan_only else set(),
         connections={(CONNECTION_BLUETOOTH, address)},
         manufacturer=manufacturer.manufacturer_name,
         model=f"{size} {color_scheme}",

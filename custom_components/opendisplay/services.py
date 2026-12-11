@@ -82,7 +82,7 @@ from .delivery import (
 )
 from .drive import resolve_drive_mode
 from .repairs import async_display_lost_settings, async_display_needs_migration
-from .transport import async_run_with_fallback
+from .transport import WIFI_FALLBACK_EXCEPTIONS, async_run_with_fallback
 
 ATTR_IMAGE = "image"
 ATTR_ROTATION = "rotation"
@@ -569,7 +569,7 @@ async def _async_connect_and_run(
                 "temperature": "unknown" if err.temp_c is None else f"{err.temp_c} °C",
             },
         ) from err
-    except (BLEConnectionError, BLETimeoutError) as err:
+    except (BLEConnectionError, BLETimeoutError, *WIFI_FALLBACK_EXCEPTIONS) as err:
         if reraise_ble:
             raise _DeviceUnavailable from err
         raise HomeAssistantError(

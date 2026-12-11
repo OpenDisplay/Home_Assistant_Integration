@@ -40,6 +40,7 @@ from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
     BLEConnectionError,
+    OpenDisplayConnectionError,
     OpenDisplayError,
     Sec2KeyRequiredError,
     connect,
@@ -51,6 +52,7 @@ from .const import (
     CONF_ENCRYPTION_KEY,
     CONF_GITHUB_TOKEN,
     CONF_HOST,
+    CONF_LAN_ONLY,
     CONF_MISSED_CYCLES,
     CONF_PORT,
     CONF_PROBE_BEFORE_QUEUE,
@@ -70,7 +72,7 @@ from .const import (
     SLEEP_MODE_ON,
     TCP_CONNECT_TIMEOUT_S,
 )
-from .transport import note_mdns_seen
+from .transport import ResolvedTransport, note_mdns_seen, resolve_transport
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -177,12 +179,33 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
         return OpenDisplayOptionsFlow()
 
     async def _async_test_connection(
-        self, address: str, encryption_key: bytes | None = None
+        self,
+        address: str,
+        encryption_key: bytes | None = None,
+        *,
+        lan_endpoint: ResolvedTransport | None = None,
     ) -> None:
         """Connect to the device and verify it responds."""
-        ble_device = async_ble_device_from_address(self.hass, address, connectable=True)
-        if ble_device is None:
-            raise BLEConnectionError(f"Could not find connectable device for {address}")
+        addressing: dict[str, Any]
+        if lan_endpoint is not None:
+            if lan_endpoint.host is None:
+                raise OpenDisplayConnectionError(
+                    "LAN-only entry has no configured host"
+                )
+            addressing = {
+                "host": lan_endpoint.host,
+                "port": lan_endpoint.port,
+                "tls": lan_endpoint.tls,
+            }
+        else:
+            ble_device = async_ble_device_from_address(
+                self.hass, address, connectable=True
+            )
+            if ble_device is None:
+                raise BLEConnectionError(
+                    f"Could not find connectable device for {address}"
+                )
+            addressing = {"address": address, "ble_device": ble_device}
 
         # Bound the whole probe (link, firmware version, identity, security, config) so a
         # wedged BLE link can't freeze the config dialog. A breach is surfaced as
@@ -193,8 +216,7 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                 async with (
                     ble_connection(address, "connection probe (config flow)"),
                     connect(
-                        address=address,
-                        ble_device=ble_device,
+                        **addressing,
                         encryption_key=encryption_key,
                     ),
                 ):
@@ -302,12 +324,19 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_HOST: self._zeroconf_host,
                         CONF_PORT: self._zeroconf_port,
                         CONF_TLS: self._zeroconf_tls,
+                        **(
+                            {CONF_LAN_ONLY: True}
+                            if user_input.get(CONF_LAN_ONLY)
+                            else {}
+                        ),
                     },
                 )
 
-        self._set_confirm_only()
         return self.async_show_form(
             step_id="zeroconf_confirm",
+            data_schema=vol.Schema(
+                {vol.Optional(CONF_LAN_ONLY, default=False): BooleanSelector()}
+            ),
             description_placeholders={"name": name},
             errors=errors,
         )
@@ -418,10 +447,14 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
         address: str,
         encryption_key: bytes | None,
         errors: dict[str, str],
+        *,
+        lan_endpoint: ResolvedTransport | None = None,
     ) -> bool:
         """Test connection, populate errors, and return True on success."""
         try:
-            await self._async_test_connection(address, encryption_key)
+            await self._async_test_connection(
+                address, encryption_key, lan_endpoint=lan_endpoint
+            )
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -429,7 +462,7 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
         ) as err:
             _LOGGER.debug("%s: encryption key rejected (%s)", address, err)
             errors[CONF_ENCRYPTION_KEY] = "invalid_auth"
-        except OpenDisplayError:
+        except OpenDisplayError, OSError:
             errors["base"] = "cannot_connect"
         except Exception:
             _LOGGER.exception("Unexpected error")
@@ -494,7 +527,14 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                 if TYPE_CHECKING:
                     assert address is not None
                 if await self._async_try_connection(
-                    address, bytes.fromhex(key) if key is not None else None, errors
+                    address,
+                    bytes.fromhex(key) if key is not None else None,
+                    errors,
+                    lan_endpoint=(
+                        resolve_transport(reauth_entry)
+                        if reauth_entry.data.get(CONF_LAN_ONLY)
+                        else None
+                    ),
                 ):
                     new_data = dict(reauth_entry.data)
                     if key is not None:
