@@ -24,6 +24,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from custom_components.opendisplay.const import (
     CONF_ENCRYPTION_KEY,
     CONF_HOST,
+    CONF_LAN_ONLY,
     CONF_PORT,
     CONF_TLS,
     CONNECT_PROBE_DEADLINE_S,
@@ -516,22 +517,34 @@ async def test_user_step_encrypted_device(
     assert result["data"] == {CONF_ENCRYPTION_KEY: ENCRYPTION_KEY}
 
 
+@pytest.mark.parametrize(
+    "config_entry_data",
+    [
+        {CONF_ENCRYPTION_KEY: ENCRYPTION_KEY},
+        {
+            CONF_ENCRYPTION_KEY: ENCRYPTION_KEY,
+            CONF_HOST: "192.0.2.10",
+            CONF_LAN_ONLY: True,
+        },
+    ],
+    ids=["ble", "lan-only"],
+)
 async def test_reauth_update_key(
     hass: HomeAssistant,
-    mock_opendisplay_device: MagicMock,
-    mock_encrypted_config_entry: MockConfigEntry,
+    mock_opendisplay_connect: MagicMock,
+    mock_config_entry: MockConfigEntry,
 ) -> None:
     """Test reauth flow updates the encryption key."""
-    mock_encrypted_config_entry.add_to_hass(hass)
+    mock_config_entry.add_to_hass(hass)
     new_key = "11223344556677881122334455667788"
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
         context={
             "source": config_entries.SOURCE_REAUTH,
-            "entry_id": mock_encrypted_config_entry.entry_id,
+            "entry_id": mock_config_entry.entry_id,
         },
-        data=mock_encrypted_config_entry.data,
+        data=mock_config_entry.data,
     )
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "reauth_confirm"
@@ -543,7 +556,11 @@ async def test_reauth_update_key(
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
-    assert mock_encrypted_config_entry.data[CONF_ENCRYPTION_KEY] == new_key
+    assert mock_config_entry.data[CONF_ENCRYPTION_KEY] == new_key
+
+    if mock_config_entry.data.get(CONF_LAN_ONLY):
+        assert mock_opendisplay_connect.call_args.kwargs["host"] == "192.0.2.10"
+        assert "ble_device" not in mock_opendisplay_connect.call_args.kwargs
 
 
 async def test_reauth_remove_key(
@@ -642,7 +659,10 @@ async def test_reauth_invalid_key_format(
 # --- WiFi (mDNS) discovery -------------------------------------------------
 
 
-async def test_zeroconf_discovery_creates_a_wifi_entry(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize("lan_only", [False, True])
+async def test_zeroconf_discovery_creates_a_wifi_entry(
+    hass: HomeAssistant, lan_only: bool
+) -> None:
     """A tag discovered over WiFi first is confirmed and stored with its endpoint."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=ZEROCONF_INFO
@@ -653,13 +673,16 @@ async def test_zeroconf_discovery_creates_a_wifi_entry(hass: HomeAssistant) -> N
     with patch(
         "custom_components.opendisplay.config_flow.OpenDisplayConfigFlow._async_test_connection_tcp"
     ):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_LAN_ONLY: True} if lan_only else {}
+        )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
         CONF_HOST: "192.168.1.50",
         CONF_PORT: 1234,
         CONF_TLS: False,
+        **({CONF_LAN_ONLY: True} if lan_only else {}),
     }
     assert result["result"].unique_id == TEST_ADDRESS
 

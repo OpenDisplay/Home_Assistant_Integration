@@ -24,6 +24,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay.const import (
     CONF_HOST,
+    CONF_LAN_ONLY,
     CONF_PORT,
     CONF_TLS,
     DEFAULT_LAN_PORT,
@@ -172,6 +173,37 @@ async def test_wifi_preferred_when_fresh(
     assert "address" not in calls[0]
     assert len(calls) == 1  # BLE was never attempted
     assert entry.runtime_data.last_transport == TRANSPORT_WIFI
+
+
+@pytest.mark.parametrize(
+    "config_entry_data", [{CONF_HOST: "192.0.2.10", CONF_LAN_ONLY: True}]
+)
+async def test_lan_only_never_falls_back_to_ble(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """Even without fresh mDNS, a LAN-only entry attempts its stored host."""
+    calls = []
+
+    def _factory(**kwargs):
+        calls.append(kwargs)
+        raise OSError("LAN endpoint unreachable")
+
+    action = AsyncMock()
+    with (
+        connects_via(_factory),
+        pytest.raises(OpenDisplayConnectionError, match="LAN endpoint unreachable"),
+    ):
+        await async_run_with_fallback(
+            hass,
+            entry,
+            action,
+            encryption_key=None,
+            ble_unavailable=lambda: AssertionError("BLE must not be used"),
+        )
+
+    assert len(calls) == 1
+    assert calls[0]["host"] == "192.0.2.10"
+    action.assert_not_awaited()
 
 
 @pytest.mark.parametrize("config_entry_data", [WIFI_DATA])

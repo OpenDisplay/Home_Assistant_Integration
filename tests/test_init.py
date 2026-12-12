@@ -31,6 +31,7 @@ from custom_components.opendisplay.const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
     CONF_HOST,
+    CONF_LAN_ONLY,
     DOMAIN,
 )
 from custom_components.opendisplay.keystore import EntryKeyStore
@@ -67,6 +68,37 @@ async def test_setup_and_unload(
     await hass.async_block_till_done()
 
     assert mock_config_entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.parametrize(
+    "config_entry_data", [{CONF_HOST: "192.0.2.10", CONF_LAN_ONLY: True}]
+)
+async def test_lan_only_setup_and_reload_without_ble_or_mdns(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_opendisplay_connect: MagicMock,
+) -> None:
+    """The stored LAN endpoint is sufficient for setup after a restart."""
+    mock_config_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.opendisplay.async_ble_device_from_address",
+        side_effect=AssertionError("LAN setup must not require Bluetooth"),
+    ):
+        for attempt in range(2):
+            assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+            await hass.async_block_till_done()
+            assert mock_config_entry.state is ConfigEntryState.LOADED
+            assert mock_config_entry.runtime_data.mdns_last_seen is None
+            assert mock_opendisplay_connect.call_args.kwargs["host"] == "192.0.2.10"
+            assert "ble_device" not in mock_opendisplay_connect.call_args.kwargs
+            assert mock_opendisplay_connect.call_count == attempt + 1
+            if attempt == 0:
+                assert await hass.config_entries.async_unload(
+                    mock_config_entry.entry_id
+                )
+                await hass.async_block_till_done()
+
+    mock_opendisplay_connect.return_value.legacy.landing_url.assert_not_called()
 
 
 async def test_setup_encrypted_device(

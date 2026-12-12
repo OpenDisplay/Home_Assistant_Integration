@@ -19,13 +19,13 @@ Home Assistant Integration for the [OpenDisplay](https://opendisplay.org/) proje
 ## Requirements
 
 - Home Assistant **2026.7.0** or newer
-- A Bluetooth adapter, or an ESPHome Bluetooth proxy
+- A Bluetooth adapter or an ESPHome Bluetooth proxy for devices that use Bluetooth
 - An OpenDisplay-compatible board and panel. See the
   [compatibility guide](https://opendisplay.org/firmware/seeed_display_compatibility.html)
 
 ## What you get
 
-Each device is set up over Bluetooth and appears with:
+Devices can be set up over Bluetooth or through LAN discovery and appear with:
 
 | | |
 |---|---|
@@ -68,6 +68,11 @@ announced itself over mDNS, falling back to Bluetooth otherwise.
 
 Devices are discovered automatically once they are in range, over Bluetooth or
 over mDNS if they are on WiFi. Confirm the discovery to add one.
+
+For a display or bridge that only exposes a LAN endpoint, enable **Use the
+local network only** when confirming its mDNS discovery. This keeps the saved
+network endpoint in use after Home Assistant restarts or the mDNS record ages
+out. Leave the option off for tags that use Bluetooth as a fallback.
 
 If a device has encryption enabled you are asked for its 32-character key: the
 firmware 2.x key, or on firmware 3.0 the key of a claimed display. Home Assistant
