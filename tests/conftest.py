@@ -43,6 +43,7 @@ _DEVICE_CLASS = "opendisplay.OpenDisplayDevice"
 _CONNECT_NAMESPACES = (
     "custom_components.opendisplay.connect",
     "custom_components.opendisplay.config_flow.connect",
+    "custom_components.opendisplay.claim.connect",
     "custom_components.opendisplay.transport.connect",
     "custom_components.opendisplay.repairs.connect",
     "custom_components.opendisplay.update.connect",
@@ -50,6 +51,7 @@ _CONNECT_NAMESPACES = (
 _BLE_DEVICE_NAMESPACES = (
     "custom_components.opendisplay.async_ble_device_from_address",
     "custom_components.opendisplay.config_flow.async_ble_device_from_address",
+    "custom_components.opendisplay.claim.async_ble_device_from_address",
     "custom_components.opendisplay.transport.async_ble_device_from_address",
     "custom_components.opendisplay.update.async_ble_device_from_address",
     "custom_components.opendisplay.repairs.async_ble_device_from_address",
