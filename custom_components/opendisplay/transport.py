@@ -217,6 +217,7 @@ async def async_run_with_fallback(
     encryption_key: bytes | None,
     ble_unavailable: Callable[[], BaseException],
     connect_deadline: float | None = None,
+    ble_only: bool = False,
 ) -> str:
     """Open a device and run ``action`` over the resolved transport.
 
@@ -231,14 +232,15 @@ async def async_run_with_fallback(
     budget. ``ble_unavailable`` builds the exception to raise when the BLE path is
     selected (or fallen back to) but no connectable device exists — each caller
     supplies its own (``_DeviceUnavailable`` / a translated ``device_not_found``).
+    Set ``ble_only`` for operations that require a BLE owner session.
     """
     address = entry.unique_id
     assert address is not None
-    resolved = resolve_transport(entry)
+    resolved = None if ble_only else resolve_transport(entry)
     key_store = EntryKeyStore(hass, entry)
     known_config = _known_config(entry)
 
-    if resolved.use_wifi:
+    if resolved is not None and resolved.use_wifi:
         try:
             await _connect_and_run(
                 action,

@@ -432,3 +432,64 @@ drawcustom:
       default: false
       selector:
         boolean:
+
+list_stores:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: opendisplay
+
+display_store_slot:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: opendisplay
+    store_id:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 254
+          step: 1
+          mode: box
+    slot:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 239
+          step: 1
+          mode: box
+
+get_slideshow:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: opendisplay
+
+configure_slideshow:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+          integration: opendisplay
+    mode:
+      required: true
+      selector:
+        select:
+          translation_key: slideshow_mode
+          options:
+            - "legacy"
+            - "ordered"
+    store_ids:
+      required: false
+      example: "[7, 0]"
+      selector:
+        object:
