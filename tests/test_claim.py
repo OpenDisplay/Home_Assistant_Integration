@@ -1,6 +1,7 @@
 """Claiming a firmware 3.5 display: offered when it is added, and as a repair while unclaimed."""
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
@@ -10,10 +11,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from opendisplay import ClaimNotAcceptedError, OpenDisplayError, Sec2KeyRequiredError
 from opendisplay.models import FirmwareVersion
 from opendisplay.sec2.wire import SecState, SecStatus
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.components.repairs import (
     process_repair_fix_flow,
     start_repair_fix_flow,
@@ -64,6 +67,9 @@ class _World:
         self.claim_mode = False
         self.accepted = asyncio.Event()
         self.calls: list[str] = []
+        self.has_panel = True
+        self.resets = True  # the entry hold resets the display
+        self.confirm_error: Exception | None = None
         security = connect.return_value.security
         type(security).status = PropertyMock(side_effect=self.status)
         security.refresh_status = AsyncMock(side_effect=self.status)
@@ -75,8 +81,8 @@ class _World:
 
     async def _held(self, _wait_s: float) -> bool:
         self.calls.append("hold")
-        self.claim_mode = True  # the display resets into claim mode, kind HOLD
-        return True
+        self.claim_mode = self.resets  # the display resets into claim mode, kind HOLD
+        return self.resets
 
     async def _claim(self) -> Any:
         world = self
@@ -89,7 +95,7 @@ class _World:
                 world.calls.append("begin")
 
             async def exchange_nonces(self) -> Any:
-                return MagicMock(has_panel=True, accept_hold=world.hold)
+                return MagicMock(has_panel=world.has_panel, accept_hold=world.hold)
 
             def code_matches(self, typed: str) -> bool:
                 return "".join(typed.split()) == CODE
@@ -99,6 +105,8 @@ class _World:
 
             async def confirm(self, typed: str, on_accept_pending: Any = None) -> None:
                 store.stage(TEST_NAME, KEY, "claim")
+                if world.confirm_error is not None:
+                    raise world.confirm_error
                 if world.hold:
                     on_accept_pending()
                     await world.accepted.wait()
@@ -359,3 +367,172 @@ async def test_setup_drops_the_pending_key_once_the_entry_holds_it(
     assert (await async_pending_key_store(hass, TEST_ADDRESS)).keys_to_try(
         TEST_NAME
     ) == []
+
+
+async def _claim(hass: HomeAssistant, world: _World) -> dict[str, Any]:
+    """Offer, then start the claim on a display already in claim mode: the code form."""
+    result = await _offer(hass)
+    world.claim_mode = True
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+
+
+async def test_a_display_that_does_not_answer_ends_the_claim(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """No link: the claim ends with cannot_connect."""
+    result = await _offer(hass)
+    world.connect.side_effect = OpenDisplayError("gone")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+    assert result["reason"] == "cannot_connect"
+
+
+async def test_a_display_someone_else_claimed_meanwhile_says_so(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """A display that wants a key it was not given is claimed already."""
+    result = await _offer(hass)
+    world.connect.return_value.security.refresh_status.side_effect = (
+        Sec2KeyRequiredError("claimed")
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+    assert result["reason"] == "already_claimed"
+
+
+async def test_a_claimed_display_without_our_key_is_not_claimed_again(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """Claimed, and no session with our keys: someone else owns it."""
+    result = await _offer(hass)
+    world.state = SecState.CLAIMED
+    world.connect.return_value.security.sec2_session_open = False
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+    assert result["reason"] == "already_claimed"
+
+
+async def test_a_display_without_a_screen_cannot_show_the_code(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """No panel to draw the code: ABORT, and say why."""
+    world.has_panel = False
+    result = await _claim(hass, world)
+    assert result["reason"] == "claim_no_screen"
+    assert world.calls == ["begin", "abort"]
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (ClaimNotAcceptedError(), "claim_not_accepted"),
+        (OpenDisplayError("link lost"), "claim_failed"),
+    ],
+)
+async def test_a_claim_that_does_not_complete_keeps_the_staged_key(
+    hass: HomeAssistant, world: _World, error: Exception, reason: str
+) -> None:
+    """The key the display may have taken stays a candidate for the next attempt (§ 8.8)."""
+    world.confirm_error = error
+    result = await _claim(hass, world)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"code": CODE}
+    )
+    assert result["reason"] == reason
+    store = await async_pending_key_store(hass, TEST_ADDRESS)
+    assert store.keys_to_try(TEST_NAME) == [KEY]
+
+
+async def test_power_cycles_that_did_not_start_claim_mode_are_asked_again(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """The display came back in normal mode: ask for the power cycles again."""
+    result = await _offer(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "claim_gesture"
+    assert result["errors"] == {"base": "not_in_claim_mode"}
+
+
+@pytest.mark.parametrize("hold", [True])
+async def test_a_hold_that_did_not_reset_the_display_is_asked_again(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """The link did not drop after the hold: ask for it again."""
+    world.resets = False
+    result = await _offer(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "claim"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "claim_hold"
+    assert result["errors"] == {"base": "hold_not_seen"}
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+async def test_a_claim_left_open_lets_go_of_the_display(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """Claim mode ends after 10 minutes; the link and the BLE lock go with it."""
+    result = await _claim(hass, world)
+    assert result["step_id"] == "claim_code"
+    closes = world.connect.return_value.__aexit__.await_count
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=11))
+    await hass.async_block_till_done()
+    assert world.connect.return_value.__aexit__.await_count == closes + 1
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+async def test_the_pending_store_keeps_candidates_and_forgets(
+    hass: HomeAssistant,
+) -> None:
+    """Candidates newest first, the confirmed key with its uid, then gone on forget."""
+    store = await async_pending_key_store(hass, TEST_ADDRESS)
+    other = bytes.fromhex("a5" * 16)
+    assert store.keys_to_try(TEST_NAME) == []
+    assert store.uid(TEST_NAME) is None
+    store.add_candidate(TEST_NAME, KEY, "claim")
+    store.add_candidate(TEST_NAME, KEY, "claim")
+    store.stage(TEST_NAME, other, "claim")
+    assert store.keys_to_try(TEST_NAME) == [other, KEY]
+    assert store.entry_data() == {}
+    store.promote(TEST_NAME, other, uid=UID)
+    assert store.uid(TEST_NAME) == UID
+    store.forget(TEST_NAME)
+    assert store.keys_to_try(TEST_NAME) == []
+
+
+@pytest.mark.parametrize("hold", [True])
+async def test_a_repair_whose_claim_was_lost_reloads_the_entry(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    mock_config_entry: MockConfigEntry,
+    world: _World,
+) -> None:
+    """The display may hold the staged key: the reload tries it."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert await async_setup_component(hass, REPAIRS_DOMAIN, {})
+    world.confirm_error = OpenDisplayError("link lost")
+
+    client = await hass_client()
+    flow = await start_repair_fix_flow(
+        client, DOMAIN, unclaimed_issue_id(mock_config_entry)
+    )
+    flow = await process_repair_fix_flow(client, flow["flow_id"])
+    reload = MagicMock()
+    hass.config_entries.async_schedule_reload = reload
+    flow = await process_repair_fix_flow(client, flow["flow_id"], {"code": CODE})
+
+    assert flow["reason"] == "claim_failed"
+    reload.assert_called_once_with(mock_config_entry.entry_id)
