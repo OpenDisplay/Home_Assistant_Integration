@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "Opcja {option} nie może być używana z trybem jazdy {drive_mode}, który jej nie stosuje. Pozostaw puste lub użyj domyślnego trybu jazdy."
     },
+    "esp_move_from_repair": {
+      "message": "Ten wyświetlacz przechodzi na firmware 3 z naprawy w Ustawienia → Naprawy, która pyta o jego płytkę."
+    },
     "firmware_other_major": {
       "message": "Firmware {version} to nowa główna wersja. Aktualizacja wymaga działań, których Home Assistant nie może wykonać, więc zainstaluj ją poza Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Nie określono docelowych urządzeń."
     },
+    "settings_lost": {
+      "message": "{name} utracił ustawienia podczas przejścia na firmware 3 i nic nie wyświetla. Zobacz jego naprawę w Ustawienia > Naprawy."
+    },
     "setup_connection_error": {
       "message": "Nie udało się połączyć z urządzeniem OpenDisplay: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` nie jest dozwolony. Dodaj go do `allowlist_external_urls` w configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Wyświetlacz nie jest podłączony przez USB. Podłącz go do Home Assistant lub do proxy USB szeregowego ESPHome i rozpocznij aktualizację ponownie."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Rozpoczęto przenoszenie {name}. Śledź to na encji aktualizacji firmware. Ta naprawa zniknie, gdy {name} będzie działać na firmware 3; jeśli przeniesienie się nie powiedzie, pokaże powód.",
+          "not_ready": "Home Assistant nie może teraz rozpocząć przenoszenia dla {name}. Poczekaj, aż encja aktualizacji firmware pokaże firmware 3, a następnie otwórz tę naprawę ponownie."
+        },
+        "error": {
+          "no_usb_port": "Nie znaleziono wolnego portu szeregowego. Podłącz wyświetlacz przez USB, a następnie wyślij ponownie."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Płytka",
+              "port": "Port USB"
+            },
+            "data_description": {
+              "board": "Płytka firmware 3 dla sprzętu tego wyświetlacza.",
+              "port": "Port szeregowy, do którego podłączony jest wyświetlacz."
+            },
+            "description": "{name} działa na firmware 2.x na ESP32. Przechodzi na firmware 3 tylko przez USB: podłącz go do Home Assistant lub do proxy USB szeregowego ESPHome (na przykład Home Assistant Connect AUX-2 lub DIY ESP32-S3) przez port USB.\n\nWybierz płytkę odpowiadającą wyświetlaczowi; błędna pozostawi go bez działającego firmware, dopóki przeniesienie nie zostanie powtórzone z właściwą. Każda płytka nazywa build firmware 2.x, który zastępuje. Porty używane przez inną integrację lub aplikację nie są wyświetlane. Przed zapisem Home Assistant sprawdza, czy chip na porcie należy do {name}.\n\nPrzeniesienie trwa około 2 minut bezpośrednio przez USB i do 10 minut przez proxy. Śledź je na encji aktualizacji firmware wyświetlacza. Ustawienia są przenoszone tam, gdzie to możliwe, w przeciwnym razie naprawa wyjaśnia, jak je ponownie skonfigurować.",
+            "title": "Przenieś {name} na firmware 3 przez USB"
+          }
+        }
+      },
+      "title": "{name} może przejść na firmware 3 przez USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Rozpoczęto przenoszenie {name}. Śledź to na encji aktualizacji firmware. Ta naprawa zniknie, gdy {name} będzie działać na firmware 3; jeśli przeniesienie się nie powiedzie, pokaże powód.",
+          "not_ready": "Home Assistant nie może teraz rozpocząć przenoszenia dla {name}. Poczekaj, aż encja aktualizacji firmware pokaże firmware 3, a następnie otwórz tę naprawę ponownie."
+        },
+        "error": {
+          "no_usb_port": "Nie znaleziono wolnego portu szeregowego. Podłącz wyświetlacz przez USB, a następnie wyślij ponownie."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Płytka",
+              "port": "Port USB"
+            },
+            "data_description": {
+              "board": "Płytka firmware 3 dla sprzętu tego wyświetlacza.",
+              "port": "Port szeregowy, do którego podłączony jest wyświetlacz."
+            },
+            "description": "{name} działa na firmware 2.x na ESP32. Przechodzi na firmware 3 tylko przez USB: podłącz go do Home Assistant lub do proxy USB szeregowego ESPHome (na przykład Home Assistant Connect AUX-2 lub DIY ESP32-S3) przez port USB.\n\nWybierz płytkę odpowiadającą wyświetlaczowi; błędna pozostawi go bez działającego firmware, dopóki przeniesienie nie zostanie powtórzone z właściwą. Każda płytka nazywa build firmware 2.x, który zastępuje. Porty używane przez inną integrację lub aplikację nie są wyświetlane. Przed zapisem Home Assistant sprawdza, czy chip na porcie należy do {name}.\n\nPrzeniesienie trwa około 2 minut bezpośrednio przez USB i do 10 minut przez proxy. Śledź je na encji aktualizacji firmware wyświetlacza. Ustawienia są przenoszone tam, gdzie to możliwe, w przeciwnym razie naprawa wyjaśnia, jak je ponownie skonfigurować.",
+            "title": "Przenieś {name} na firmware 3 przez USB"
+          }
+        }
+      },
+      "title": "{name} nie przeszedł na firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} nie może wyświetlić swojego panelu"
+    },
+    "settings_lost": {
+      "description": "{name} działa teraz na firmware 3, ale przeniesienie przez USB usunęło jego ustawienia, więc nic nie wyświetla. Home Assistant nadal korzysta z zapisanych ustawień.\n\nSkonfiguruj wyświetlacz ponownie za pomocą strony OpenDisplay lub CLI (`opendisplay migrate --from-backup` używa zapisanego configu), a następnie przeładuj integrację. Ta naprawa zniknie, gdy wyświetlacz będzie miał ustawienia.",
+      "title": "{name} utracił ustawienia podczas przejścia na firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant nie może przywrócić ustawień: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Nie można było połączyć się z wyświetlaczem. Obudź go i spróbuj ponownie.",
+          "write_failed": "Nie udało się zapisać ustawień lub nie odczytano ich poprawnie po zapisie."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} działa teraz na firmware 3, ale przeniesienie przez USB usunęło jego ustawienia, więc nic nie wyświetla. Home Assistant zapisał je przed przeniesieniem.\n\nHome Assistant zapisuje zapisane ustawienia z powrotem do {name}, wraz z danymi sterującymi dla jego panelu ({panel}), i odczytuje je, aby sprawdzić. Klucz, hasło WiFi i klucze FindMy nie są w nich zawarte: ustaw je ponownie, jeśli były.\n\nUtrzymuj {name} aktywny i w zasięgu. Niektóre panele odświeżają obraz przez około 30 sekund po zapisie.",
+            "title": "Przywróć ustawienia {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} działa teraz na firmware 3, ale przeniesienie przez USB usunęło jego ustawienia, więc nic nie wyświetla. Home Assistant zapisał je przed przeniesieniem.\n\nHome Assistant zapisuje zapisane ustawienia z powrotem do {name}, wraz z danymi sterującymi dla jego panelu ({panel}), i odczytuje je, aby sprawdzić. Klucz, hasło WiFi i klucze FindMy nie są w nich zawarte: ustaw je ponownie, jeśli były.\n\nUtrzymuj {name} aktywny i w zasięgu. Niektóre panele odświeżają obraz przez około 30 sekund po zapisie.\n\n**Nieprzetestowane:** te dane sterujące powtarzają to, co firmware 2.x wysyłał do tego panelu, ale nikt jeszcze nie obserwował rysowania na firmware 3. Jeśli obraz będzie nieprawidłowy, zgłoś to.",
+            "title": "Przywróć ustawienia {name} z nieprzetestowanymi danymi sterującymi"
+          }
+        }
+      },
+      "title": "{name} utracił ustawienia podczas przejścia na firmware 3"
     }
   },
   "options": {

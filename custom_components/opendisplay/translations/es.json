@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "La opción {option} no se puede usar con el modo de conducción {drive_mode}, que no la aplica. Dejar vacío o usar el modo de conducción predeterminado."
     },
+    "esp_move_from_repair": {
+      "message": "Esta pantalla se actualiza al firmware 3 desde su reparación en Configuración → Reparaciones, que solicita su placa."
+    },
     "firmware_other_major": {
       "message": "El firmware {version} es una nueva versión mayor. Actualizar a esta versión requiere pasos que Home Assistant no puede realizar, por lo que debe instalarse fuera de Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "No se especificaron dispositivos objetivo."
     },
+    "settings_lost": {
+      "message": "{name} perdió su configuración en la actualización al firmware 3 y no muestra nada. Ver su reparación en Configuración > Reparaciones."
+    },
     "setup_connection_error": {
       "message": "Error al conectar con el dispositivo OpenDisplay: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "La URL `{url}` no está permitida. Agrégala a `allowlist_external_urls` en configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "La pantalla no está conectada por USB. Conectarla a Home Assistant o a un proxy serial USB ESPHome y comenzar la actualización de nuevo."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "La actualización de {name} ha comenzado. Seguirla en su entidad de actualización de firmware. Esta reparación desaparece una vez que {name} ejecuta firmware 3; si la actualización falla, muestra el motivo.",
+          "not_ready": "Home Assistant no puede iniciar la actualización para {name} en este momento. Esperar hasta que su entidad de actualización de firmware muestre firmware 3, luego abrir esta reparación de nuevo."
+        },
+        "error": {
+          "no_usb_port": "No se encontró puerto serial libre. Conectar la pantalla por USB y enviar de nuevo."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Puerto USB"
+            },
+            "data_description": {
+              "board": "La placa de firmware 3 para el hardware de esta pantalla.",
+              "port": "El puerto serial al que está conectada la pantalla."
+            },
+            "description": "{name} ejecuta firmware 2.x en un ESP32. Se actualiza a firmware 3 solo por USB: conectarlo a Home Assistant o a un proxy serial USB ESPHome (por ejemplo, un Home Assistant Connect AUX-2 o un ESP32-S3 DIY) por su puerto USB.\n\nElegir la placa que coincide con la pantalla; una incorrecta la dejará sin firmware funcional hasta que se repita la actualización con la correcta. Cada placa nombra la versión de firmware 2.x que reemplaza. No se listan puertos usados por otra integración o aplicación. Antes de escribir, Home Assistant verifica que el chip en el puerto sea de {name}.\n\nLa actualización tarda unos 2 minutos directamente por USB y hasta 10 minutos a través de un proxy. Seguirla en la entidad de actualización de firmware de la pantalla. Su configuración se conserva donde es posible, de lo contrario una reparación explica cómo configurarla de nuevo.",
+            "title": "Actualizar {name} a firmware 3 por USB"
+          }
+        }
+      },
+      "title": "{name} puede actualizarse a firmware 3 por USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "La actualización de {name} ha comenzado. Seguirla en su entidad de actualización de firmware. Esta reparación desaparece una vez que {name} ejecuta firmware 3; si la actualización falla, muestra el motivo.",
+          "not_ready": "Home Assistant no puede iniciar la actualización para {name} en este momento. Esperar hasta que su entidad de actualización de firmware muestre firmware 3, luego abrir esta reparación de nuevo."
+        },
+        "error": {
+          "no_usb_port": "No se encontró puerto serial libre. Conectar la pantalla por USB y enviar de nuevo."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Puerto USB"
+            },
+            "data_description": {
+              "board": "La placa de firmware 3 para el hardware de esta pantalla.",
+              "port": "El puerto serial al que está conectada la pantalla."
+            },
+            "description": "{name} ejecuta firmware 2.x en un ESP32. Se actualiza a firmware 3 solo por USB: conectarlo a Home Assistant o a un proxy serial USB ESPHome (por ejemplo, un Home Assistant Connect AUX-2 o un ESP32-S3 DIY) por su puerto USB.\n\nElegir la placa que coincide con la pantalla; una incorrecta la dejará sin firmware funcional hasta que se repita la actualización con la correcta. Cada placa nombra la versión de firmware 2.x que reemplaza. No se listan puertos usados por otra integración o aplicación. Antes de escribir, Home Assistant verifica que el chip en el puerto sea de {name}.\n\nLa actualización tarda unos 2 minutos directamente por USB y hasta 10 minutos a través de un proxy. Seguirla en la entidad de actualización de firmware de la pantalla. Su configuración se conserva donde es posible, de lo contrario una reparación explica cómo configurarla de nuevo.",
+            "title": "Actualizar {name} a firmware 3 por USB"
+          }
+        }
+      },
+      "title": "{name} no se actualizó a firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} no puede dibujar su panel"
+    },
+    "settings_lost": {
+      "description": "{name} ahora ejecuta firmware 3, pero la actualización por USB borró su configuración, por lo que no muestra nada. Home Assistant sigue funcionando con la configuración que tenía guardada.\n\nConfigurar la pantalla de nuevo con el sitio web de OpenDisplay o la CLI (`opendisplay migrate --from-backup` usa una configuración guardada), luego recargar la integración. Esta reparación desaparece una vez que la pantalla tenga su configuración nuevamente.",
+      "title": "{name} perdió su configuración en la actualización al firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant no puede restaurar la configuración: {reason}"
+        },
+        "error": {
+          "cannot_connect": "No se pudo contactar con la pantalla. Despertarla y probar de nuevo.",
+          "write_failed": "No se pudo escribir la configuración, o no se leyó igual que se escribió."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} ahora ejecuta firmware 3, pero la actualización por USB borró su configuración, por lo que no muestra nada. Home Assistant la guardó antes de la actualización.\n\nHome Assistant escribe la configuración guardada de nuevo en {name}, con los datos de unidad para su panel ({panel}), y los lee para verificar. Su clave, contraseña WiFi y claves FindMy no forman parte de ella: configurarlas de nuevo después si las tenía.\n\nMantener {name} despierto y dentro del alcance. Algunos paneles se redibujan durante unos 30 segundos después de la escritura.",
+            "title": "Restaurar la configuración de {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} ahora ejecuta firmware 3, pero la actualización por USB borró su configuración, por lo que no muestra nada. Home Assistant la guardó antes de la actualización.\n\nHome Assistant escribe la configuración guardada de nuevo en {name}, con los datos de unidad para su panel ({panel}), y los lee para verificar. Su clave, contraseña WiFi y claves FindMy no forman parte de ella: configurarlas de nuevo después si las tenía.\n\nMantener {name} despierto y dentro del alcance. Algunos paneles se redibujan durante unos 30 segundos después de la escritura.\n\n**No probado:** estos datos de unidad repiten lo que el firmware 2.x envió a este panel, pero nadie ha visto cómo se dibuja en firmware 3 aún. Si la imagen se ve mal después, reportarlo.",
+            "title": "Restaurar la configuración de {name} con datos de unidad no probados"
+          }
+        }
+      },
+      "title": "{name} perdió su configuración en la actualización al firmware 3"
     }
   },
   "options": {

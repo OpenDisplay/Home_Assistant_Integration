@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "A opção {option} não pode ser usada com o modo de condução {drive_mode}, que não a aplica. Deixe vazio ou use o modo de condução padrão."
     },
+    "esp_move_from_repair": {
+      "message": "Este display está migrando para o firmware 3 a partir do seu reparo em Configurações → Reparos, que solicita sua placa."
+    },
     "firmware_other_major": {
       "message": "O firmware {version} é uma nova versão principal. Atualizar para ela exige procedimentos que o Home Assistant não pode realizar, então instale-a fora do Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Nenhum dispositivo alvo especificado."
     },
+    "settings_lost": {
+      "message": "{name} perdeu suas configurações na migração para o firmware 3 e não exibe nada. Veja seu reparo em Configurações > Reparos."
+    },
     "setup_connection_error": {
       "message": "Falha ao conectar ao dispositivo OpenDisplay: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` não é permitida. Adicione-a a `allowlist_external_urls` no configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "O display não está conectado via USB. Conecte-o ao Home Assistant ou a um proxy serial USB ESPHome e inicie a atualização novamente."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "A migração de {name} foi iniciada. Acompanhe pela entidade de atualização de firmware. Este reparo desaparece assim que {name} estiver rodando firmware 3; se a migração falhar, mostrará o motivo.",
+          "not_ready": "O Home Assistant não pode iniciar a migração para {name} no momento. Aguarde até que a entidade de atualização de firmware mostre firmware 3 e abra este reparo novamente."
+        },
+        "error": {
+          "no_usb_port": "Nenhuma porta serial livre encontrada. Conecte o display via USB e envie novamente."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "A placa do firmware 3 para o hardware deste display.",
+              "port": "A porta serial na qual o display está conectado."
+            },
+            "description": "{name} roda firmware 2.x em um ESP32. A migração para o firmware 3 é feita somente via USB: conecte-o ao Home Assistant ou a um proxy serial USB ESPHome (por exemplo, um Home Assistant Connect AUX-2 ou um ESP32-S3 DIY) pela porta USB.\n\nEscolha a placa que corresponde ao display; uma placa errada deixará o dispositivo sem firmware funcional até que a migração seja repetida com a correta. Cada placa nomeia a build do firmware 2.x que substitui. Portas usadas por outra integração ou app não são listadas. Antes de gravar, o Home Assistant verifica se o chip na porta é do {name}.\n\nA migração leva cerca de 2 minutos diretamente via USB e até 10 minutos por proxy. Acompanhe pela entidade de atualização de firmware do display. As configurações são migradas quando possível; caso contrário, um reparo explica como configurá-lo novamente.",
+            "title": "Migrar {name} para firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} pode migrar para firmware 3 via USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "A migração de {name} foi iniciada. Acompanhe pela entidade de atualização de firmware. Este reparo desaparece assim que {name} estiver rodando firmware 3; se a migração falhar, mostrará o motivo.",
+          "not_ready": "O Home Assistant não pode iniciar a migração para {name} no momento. Aguarde até que a entidade de atualização de firmware mostre firmware 3 e abra este reparo novamente."
+        },
+        "error": {
+          "no_usb_port": "Nenhuma porta serial livre encontrada. Conecte o display via USB e envie novamente."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "A placa do firmware 3 para o hardware deste display.",
+              "port": "A porta serial na qual o display está conectado."
+            },
+            "description": "{name} roda firmware 2.x em um ESP32. A migração para o firmware 3 é feita somente via USB: conecte-o ao Home Assistant ou a um proxy serial USB ESPHome (por exemplo, um Home Assistant Connect AUX-2 ou um ESP32-S3 DIY) pela porta USB.\n\nEscolha a placa que corresponde ao display; uma placa errada deixará o dispositivo sem firmware funcional até que a migração seja repetida com a correta. Cada placa nomeia a build do firmware 2.x que substitui. Portas usadas por outra integração ou app não são listadas. Antes de gravar, o Home Assistant verifica se o chip na porta é do {name}.\n\nA migração leva cerca de 2 minutos diretamente via USB e até 10 minutos por proxy. Acompanhe pela entidade de atualização de firmware do display. As configurações são migradas quando possível; caso contrário, um reparo explica como configurá-lo novamente.",
+            "title": "Migrar {name} para firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} não migrou para o firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} não pode desenhar seu painel"
+    },
+    "settings_lost": {
+      "description": "{name} agora roda firmware 3, mas a migração via USB apagou suas configurações, então não exibe nada. O Home Assistant continua funcionando com as configurações salvas.\n\nConfigure o display novamente pelo site OpenDisplay ou pela CLI (`opendisplay migrate --from-backup` usa uma configuração salva), depois recarregue a integração. Este reparo desaparece assim que o display tiver suas configurações novamente.",
+      "title": "{name} perdeu suas configurações na migração para o firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "O Home Assistant não pode restaurar as configurações: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Não foi possível alcançar o display. Desperte-o e tente novamente.",
+          "write_failed": "As configurações não puderam ser gravadas ou não foram lidas corretamente após a gravação."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} agora roda firmware 3, mas a migração via USB apagou suas configurações, então não exibe nada. O Home Assistant as salvou antes da migração.\n\nO Home Assistant grava as configurações salvas de volta em {name}, com os dados de drive para seu painel ({panel}), e as lê para verificar. Sua chave, senha WiFi e chaves FindMy não fazem parte delas: configure esses novamente depois, se existiam.\n\nMantenha {name} acordado e dentro do alcance. Alguns painéis redesenham por cerca de 30 segundos após a gravação.",
+            "title": "Restaurar as configurações de {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} agora roda firmware 3, mas a migração via USB apagou suas configurações, então não exibe nada. O Home Assistant as salvou antes da migração.\n\nO Home Assistant grava as configurações salvas de volta em {name}, com os dados de drive para seu painel ({panel}), e as lê para verificar. Sua chave, senha WiFi e chaves FindMy não fazem parte delas: configure esses novamente depois, se existiam.\n\nMantenha {name} acordado e dentro do alcance. Alguns painéis redesenham por cerca de 30 segundos após a gravação.\n\n**Não testado:** estes dados de drive repetem o que o firmware 2.x enviava para este painel, mas ninguém ainda viu o desenho no firmware 3. Se a imagem parecer errada depois, reporte.",
+            "title": "Restaurar as configurações de {name} com dados de drive não testados"
+          }
+        }
+      },
+      "title": "{name} perdeu suas configurações na migração para o firmware 3"
     }
   },
   "options": {

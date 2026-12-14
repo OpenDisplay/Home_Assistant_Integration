@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "Die Option {option} kann mit dem Fahrmodus {drive_mode} nicht verwendet werden, da dieser sie nicht anwendet. Leer lassen oder den Standard-Fahrmodus verwenden."
     },
+    "esp_move_from_repair": {
+      "message": "Dieses Display wird auf Firmware 3 umgestellt, ausgehend von seiner Reparatur unter Einstellungen → Reparaturen, die nach seinem Board fragt."
+    },
     "firmware_other_major": {
       "message": "Firmware {version} ist eine neue Hauptversion. Das Aktualisieren erfordert Schritte, die Home Assistant nicht für dich ausführen kann, daher außerhalb von Home Assistant installieren."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Keine Zielgeräte angegeben."
     },
+    "settings_lost": {
+      "message": "{name} hat seine Einstellungen beim Umstieg auf Firmware 3 verloren und zeigt nichts an. Siehe die Reparatur unter Einstellungen > Reparaturen."
+    },
     "setup_connection_error": {
       "message": "Verbindung zum OpenDisplay-Gerät fehlgeschlagen: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` ist nicht erlaubt. In `allowlist_external_urls` in configuration.yaml hinzufügen."
+    },
+    "usb_not_connected": {
+      "message": "Das Display ist nicht per USB verbunden. An Home Assistant oder an einen ESPHome USB-Serienproxy anschließen und das Update erneut starten."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Der Umstieg von {name} wurde gestartet. Auf der Firmware-Update-Entität verfolgen. Diese Reparatur verschwindet, sobald {name} Firmware 3 nutzt; falls der Umstieg fehlschlägt, wird der Grund angezeigt.",
+          "not_ready": "Home Assistant kann den Umstieg für {name} derzeit nicht starten. Warten, bis die Firmware-Update-Entität Firmware 3 anzeigt, dann diese Reparatur erneut öffnen."
+        },
+        "error": {
+          "no_usb_port": "Kein freier serieller Anschluss gefunden. Das Display per USB anschließen und erneut absenden."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Board",
+              "port": "USB-Anschluss"
+            },
+            "data_description": {
+              "board": "Das Firmware-3-Board für die Hardware dieses Displays.",
+              "port": "Der serielle Anschluss, an den das Display angeschlossen ist."
+            },
+            "description": "{name} läuft mit Firmware 2.x auf einem ESP32. Der Umstieg auf Firmware 3 erfolgt nur über USB: An Home Assistant oder an einen ESPHome USB-Serienproxy (z. B. Home Assistant Connect AUX-2 oder ein DIY ESP32-S3) über den USB-Anschluss anschließen.\n\nDas Board auswählen, das zum Display passt; ein falsches lässt es ohne funktionierende Firmware, bis der Umstieg mit dem richtigen wiederholt wird. Jedes Board nennt den Firmware-2.x-Build, den es ersetzt. Anschlüsse, die von einer anderen Integration oder App genutzt werden, werden nicht angezeigt. Vor dem Schreiben prüft Home Assistant, ob der Chip am Anschluss zu {name} gehört.\n\nDer Umstieg dauert etwa 2 Minuten direkt über USB und bis zu 10 Minuten über einen Proxy. Auf der Firmware-Update-Entität des Displays verfolgen. Die Einstellungen werden soweit möglich übernommen, sonst erklärt eine Reparatur, wie sie neu eingerichtet werden.",
+            "title": "{name} über USB auf Firmware 3 umstellen"
+          }
+        }
+      },
+      "title": "{name} kann über USB auf Firmware 3 umgestellt werden"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "Der Umstieg von {name} wurde gestartet. Auf der Firmware-Update-Entität verfolgen. Diese Reparatur verschwindet, sobald {name} Firmware 3 nutzt; falls der Umstieg fehlschlägt, wird der Grund angezeigt.",
+          "not_ready": "Home Assistant kann den Umstieg für {name} derzeit nicht starten. Warten, bis die Firmware-Update-Entität Firmware 3 anzeigt, dann diese Reparatur erneut öffnen."
+        },
+        "error": {
+          "no_usb_port": "Kein freier serieller Anschluss gefunden. Das Display per USB anschließen und erneut absenden."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Board",
+              "port": "USB-Anschluss"
+            },
+            "data_description": {
+              "board": "Das Firmware-3-Board für die Hardware dieses Displays.",
+              "port": "Der serielle Anschluss, an den das Display angeschlossen ist."
+            },
+            "description": "{name} läuft mit Firmware 2.x auf einem ESP32. Der Umstieg auf Firmware 3 erfolgt nur über USB: An Home Assistant oder an einen ESPHome USB-Serienproxy (z. B. Home Assistant Connect AUX-2 oder ein DIY ESP32-S3) über den USB-Anschluss anschließen.\n\nDas Board auswählen, das zum Display passt; ein falsches lässt es ohne funktionierende Firmware, bis der Umstieg mit dem richtigen wiederholt wird. Jedes Board nennt den Firmware-2.x-Build, den es ersetzt. Anschlüsse, die von einer anderen Integration oder App genutzt werden, werden nicht angezeigt. Vor dem Schreiben prüft Home Assistant, ob der Chip am Anschluss zu {name} gehört.\n\nDer Umstieg dauert etwa 2 Minuten direkt über USB und bis zu 10 Minuten über einen Proxy. Auf der Firmware-Update-Entität des Displays verfolgen. Die Einstellungen werden soweit möglich übernommen, sonst erklärt eine Reparatur, wie sie neu eingerichtet werden.",
+            "title": "{name} über USB auf Firmware 3 umstellen"
+          }
+        }
+      },
+      "title": "{name} wurde nicht auf Firmware 3 umgestellt"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} kann sein Panel nicht zeichnen"
+    },
+    "settings_lost": {
+      "description": "{name} läuft jetzt mit Firmware 3, aber der Umstieg über USB hat seine Einstellungen gelöscht, daher zeigt es nichts an. Home Assistant arbeitet mit den zuvor gespeicherten Einstellungen weiter.\n\nDas Display erneut mit der OpenDisplay-Website oder dem CLI konfigurieren (`opendisplay migrate --from-backup` verwendet eine gespeicherte Konfiguration), dann die Integration neu laden. Diese Reparatur verschwindet, sobald das Display seine Einstellungen wieder hat.",
+      "title": "{name} hat seine Einstellungen beim Umstieg auf Firmware 3 verloren"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant kann die Einstellungen nicht wiederherstellen: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Das Display konnte nicht erreicht werden. Wecken und erneut versuchen.",
+          "write_failed": "Die Einstellungen konnten nicht geschrieben werden oder wurden nicht korrekt zurückgelesen."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} läuft jetzt mit Firmware 3, aber der Umstieg über USB hat seine Einstellungen gelöscht, daher zeigt es nichts an. Home Assistant hat sie vor dem Umstieg gespeichert.\n\nHome Assistant schreibt die gespeicherten Einstellungen mit den Antriebsdaten für sein Panel ({panel}) zurück auf {name} und liest sie zur Kontrolle zurück. Schlüssel, WLAN-Passwort und FindMy-Schlüssel sind nicht enthalten: Diese bei Bedarf danach erneut setzen.\n\n{name} wach und in Reichweite halten. Einige Panels zeichnen etwa 30 Sekunden nach dem Schreiben neu.",
+            "title": "Einstellungen von {name} wiederherstellen"
+          },
+          "confirm_untested": {
+            "description": "{name} läuft jetzt mit Firmware 3, aber der Umstieg über USB hat seine Einstellungen gelöscht, daher zeigt es nichts an. Home Assistant hat sie vor dem Umstieg gespeichert.\n\nHome Assistant schreibt die gespeicherten Einstellungen mit den Antriebsdaten für sein Panel ({panel}) zurück auf {name} und liest sie zur Kontrolle zurück. Schlüssel, WLAN-Passwort und FindMy-Schlüssel sind nicht enthalten: Diese bei Bedarf danach erneut setzen.\n\n{name} wach und in Reichweite halten. Einige Panels zeichnen etwa 30 Sekunden nach dem Schreiben neu.\n\n**Ungetestet:** Diese Antriebsdaten wiederholen, was Firmware 2.x an dieses Panel gesendet hat, aber es hat noch niemand beobachtet, wie es auf Firmware 3 zeichnet. Falls das Bild danach falsch aussieht, melden.",
+            "title": "Einstellungen von {name} mit ungetesteten Antriebsdaten wiederherstellen"
+          }
+        }
+      },
+      "title": "{name} hat seine Einstellungen beim Umstieg auf Firmware 3 verloren"
     }
   },
   "options": {

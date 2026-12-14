@@ -204,6 +204,10 @@
       "out": "b5abc3455f90",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "f0004c33f81c",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "e4ebe7780215",
       "src": "e2a71377ac7e"
@@ -280,6 +284,10 @@
       "out": "5e2456ad2a50",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "5ad561c4ba3a",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "55e50ef57968",
       "src": "7cd20d347119"
@@ -295,6 +303,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "4f1612b673a0",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "ada2dc7c95bc",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "3b1f5f8eef73",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "aa0ead3d4d34",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "468daeb2daa3",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "41725d1e632a",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "bf9d5d795fba",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d50119b8cc98",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "5a9c09f410c7",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "bc950fff6139",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "c052f3fb6c10",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "6542772aa413",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "3b1f5f8eef73",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "aa0ead3d4d34",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "468daeb2daa3",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "41725d1e632a",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "bf9d5d795fba",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d50119b8cc98",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "5a9c09f410c7",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "bc950fff6139",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "c052f3fb6c10",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "9178ef3c1cd5",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "28c668dcb204",
@@ -343,6 +435,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "61b9701591f6",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "27be380dae5c",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "6396af57b63c",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "678d7c63a12f",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "d4b008e01faa",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "d558d841d9d6",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "0005521a433f",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "f61c0679be89",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "744ad5246068",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "d858beccf686",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "6396af57b63c",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "f4064970f630",
@@ -1166,6 +1298,10 @@
       "out": "d97a8def5fdc",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "866c5a2015aa",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "f39943eacab2",
       "src": "e2a71377ac7e"
@@ -1242,6 +1378,10 @@
       "out": "1937c120929b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "0702159c8505",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "9d82175b2a78",
       "src": "7cd20d347119"
@@ -1257,6 +1397,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "fbd45bf5d464",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "913d233bc920",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "1e4f63c1dadd",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "5ecef7f9155e",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "7fa76da3a07d",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "4816cbfd74aa",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "047ace152801",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "193b7f6ad327",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "016db68c5ae4",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "0191370da5d7",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "32dcb1d09ad8",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "9252e8c2fb59",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "1e4f63c1dadd",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "5ecef7f9155e",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "7fa76da3a07d",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "4816cbfd74aa",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "047ace152801",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "193b7f6ad327",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "016db68c5ae4",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "0191370da5d7",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "32dcb1d09ad8",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "28cb54458242",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "b81fbefc1b8f",
@@ -1305,6 +1529,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "d234c3eec99d",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "c89d0e8019dd",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "99602aef9eb0",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "5f29fe603d61",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "2bb31b56c31d",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "f6d0d347f4eb",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "ad51d2f3263a",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "dd9317935ba3",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "601d02cd66e0",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "5e087cc9ca35",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "99602aef9eb0",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "f407ac69b8bd",
@@ -2128,6 +2392,10 @@
       "out": "36b1448f1a53",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "d2a60258f436",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "792896b30fc9",
       "src": "e2a71377ac7e"
@@ -2204,6 +2472,10 @@
       "out": "6e6821bc84e0",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "ca1fd505b1e2",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "27a498ee0cdb",
       "src": "7cd20d347119"
@@ -2219,6 +2491,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "fdebaa8d51f1",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "abef2c05dcf3",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "0c9abddef3ac",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "8628a5cb786c",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "fe7ae00ef888",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "565d97d51b70",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "0270627eba41",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "a73dd038b211",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "f0cdcee7af10",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "fed8d348b421",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "4ef7bf4b6210",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "0c9abddef3ac",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "8628a5cb786c",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "fe7ae00ef888",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "565d97d51b70",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "0270627eba41",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "a73dd038b211",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "f0cdcee7af10",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "fed8d348b421",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "5d1f078eacbd",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "d4d5d5eac4ba",
@@ -2267,6 +2623,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "731251c595a4",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "78b5fb1d93ff",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "c227b64d456a",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "ef3be08ce541",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "7a820e62209d",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "318fae69b2f4",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "e6c2907bf3bd",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "0c544406947b",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "9525dae8cd71",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "6d7c6d3c5f8a",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "c227b64d456a",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "b91e673e4faf",
@@ -3090,6 +3486,10 @@
       "out": "b8170aabbe48",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "e611ab7a05cd",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "b5c064556064",
       "src": "e2a71377ac7e"
@@ -3166,6 +3566,10 @@
       "out": "1fb3bf9319c3",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "fa3e455d756a",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "c2d024c8e864",
       "src": "7cd20d347119"
@@ -3181,6 +3585,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "b1f7216a69d7",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "d4af2fa36121",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "e7c6f60d127c",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "d940d413658a",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "a8223a3fa8c7",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "8ae525330384",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "6f5e7869d4d8",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d173377c726e",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "4792f3a73e35",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "77960f3d0027",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "609890ee1616",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "d7cb7c17bcbb",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "e7c6f60d127c",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "d940d413658a",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "a8223a3fa8c7",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "8ae525330384",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "6f5e7869d4d8",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d173377c726e",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "4792f3a73e35",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "77960f3d0027",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "609890ee1616",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "28814c7f4430",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "a66fbd2ee502",
@@ -3229,6 +3717,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "c93e269a7e09",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "44356a52680a",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "772a87e79937",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "df25136cf798",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "fe3a332ccac7",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "208ff0f61660",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "6969146c1a55",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "fa24f1a42642",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "1812e860614d",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "e68fe707c02b",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "772a87e79937",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "3300b9e0cebf",
@@ -4052,6 +4580,10 @@
       "out": "4453d3c91384",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "e05aa2fb1d2c",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "4edb28d7b2b5",
       "src": "e2a71377ac7e"
@@ -4128,6 +4660,10 @@
       "out": "458896e84018",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "d8e8cb90cd68",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "cac0e73eaa21",
       "src": "7cd20d347119"
@@ -4143,6 +4679,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "4d728bd5af6b",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "e626de8a5a16",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "c19db5618c07",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "80024a1fcdd9",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "1bb53c187e7a",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "458ab1659103",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d9e0b6829a9b",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "13706badbd96",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "3a47e8869fd5",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "f73be98b0878",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "5f6b3600a3cf",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "c19db5618c07",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "80024a1fcdd9",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "1bb53c187e7a",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "458ab1659103",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "d9e0b6829a9b",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "13706badbd96",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "3a47e8869fd5",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "f73be98b0878",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "2ec2f8cbe544",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "ac88d8de7326",
@@ -4191,6 +4811,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "e7c16534795f",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "8e4db079f951",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "a8a1e677879e",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "42a848a5cbe3",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "512720c3b094",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "ca49ac75c3c4",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "fc0f836b820e",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "ddb491fcbadb",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "0d4ec26b5951",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "2bdd9c9fc648",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "a8a1e677879e",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "179c008aff1b",
@@ -5014,6 +5674,10 @@
       "out": "5dedb872f6df",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "e73c33116765",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "0b0dce7b44c9",
       "src": "e2a71377ac7e"
@@ -5090,6 +5754,10 @@
       "out": "ab7b84944fc6",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "51b1449a708b",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "168f922d24d9",
       "src": "7cd20d347119"
@@ -5105,6 +5773,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "ba50f1abf1df",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "8725294b47cd",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "b6622c668019",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "607482cd89ca",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "db1ab22fef34",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "9f70574a391f",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "ba8bfaec6c57",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "150d73889d0f",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "b40d36d09115",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "5a3f88b37029",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "59aa01c59edf",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "9f38ed62ce41",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "b6622c668019",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "607482cd89ca",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "db1ab22fef34",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "9f70574a391f",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "ba8bfaec6c57",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "150d73889d0f",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "b40d36d09115",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "5a3f88b37029",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "59aa01c59edf",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "130b1e8fdaa8",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "03cd94a303b6",
@@ -5153,6 +5905,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "eb4e3e677c6c",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "4ae7038b075f",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "5f84ec6c668d",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "21a38721f369",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "9a38cbdc1401",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "3b569da76013",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "cfe11dfe2b26",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "61ce48b0cd97",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "e7f03f0252cb",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "8e5dfb11e8bb",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "5f84ec6c668d",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "43e2e40d805c",
@@ -5976,6 +6768,10 @@
       "out": "fb22b9a2d0b8",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "3ad393f8d792",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "07aa5fc21af4",
       "src": "e2a71377ac7e"
@@ -6052,6 +6848,10 @@
       "out": "9753955e1882",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "98f3459b054a",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "7c384e28b60a",
       "src": "7cd20d347119"
@@ -6067,6 +6867,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "6ee8fc0b163f",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "53bf56783df6",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "efe3f8d5a976",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "f98d5b0be8ad",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "77d0e94941b5",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "aa6d899e960d",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "6f5e7869d4d8",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "e66f4205128e",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "f588b86fd91c",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "918454f6c26f",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "0c538defc0fa",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "9b7f0584274f",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "efe3f8d5a976",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "f98d5b0be8ad",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "77d0e94941b5",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "aa6d899e960d",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "6f5e7869d4d8",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "e66f4205128e",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "f588b86fd91c",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "918454f6c26f",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "0c538defc0fa",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "bebf5f6ade0f",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "f68d34e9d07d",
@@ -6115,6 +6999,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "164031c3f94b",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "887fc1cfaec9",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "eec643caa116",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "1b9b2fc7599a",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "44cd036d8a0a",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "224f9f47493b",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "376a39d04eaf",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "e30f3256e4f6",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "b3e4f65b0718",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "a2d0daf4bdb9",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "eec643caa116",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "c908f1878f2b",
@@ -6938,6 +7862,10 @@
       "out": "7c4e1905c948",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "738512508732",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "077f29f6b30c",
       "src": "e2a71377ac7e"
@@ -7014,6 +7942,10 @@
       "out": "82b619c1673b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "fcebed30539a",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "8a5d15313b15",
       "src": "7cd20d347119"
@@ -7029,6 +7961,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "ff9646286a09",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "f731a8f470ad",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "35095f8ff900",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "6f20c5f2d502",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "a62c31ef00a9",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "adabdb15e957",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "9c91f017edd3",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "da640caf05e5",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "d00a9bf9566b",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "478a3aadebb0",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "35095f8ff900",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "6f20c5f2d502",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "a62c31ef00a9",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "adabdb15e957",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "9c91f017edd3",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "da640caf05e5",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "d00a9bf9566b",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "1ccbc38bf7a6",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "50e74b6a1894",
@@ -7077,6 +8093,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "50c56c0f57f2",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "09142f9e4d93",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "0710d7eba18d",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "3c64868bff45",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "8a515b41a634",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "75006cbb9ce3",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "4db1652b95f5",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "0cbb46936816",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "7ae9d4ac5287",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "82200a47e0f1",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "0710d7eba18d",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "ae0e734c291f",
@@ -7900,6 +8956,10 @@
       "out": "a611e2e0f79a",
       "src": "e39f8e009625"
     },
+    "exceptions\u0000esp_move_from_repair\u0000message": {
+      "out": "6f7eb7b4f5d5",
+      "src": "085586af2c1c"
+    },
     "exceptions\u0000firmware_other_major\u0000message": {
       "out": "e9ce8440a258",
       "src": "e2a71377ac7e"
@@ -7976,6 +9036,10 @@
       "out": "82b619c1673b",
       "src": "80c472afefe6"
     },
+    "exceptions\u0000settings_lost\u0000message": {
+      "out": "0f2f9924ae98",
+      "src": "18905c44cd4b"
+    },
     "exceptions\u0000setup_connection_error\u0000message": {
       "out": "4e2275bf5f39",
       "src": "7cd20d347119"
@@ -7991,6 +9055,90 @@
     "exceptions\u0000url_not_allowed\u0000message": {
       "out": "7a9528bffb26",
       "src": "33ffb9a9f2c4"
+    },
+    "exceptions\u0000usb_not_connected\u0000message": {
+      "out": "6b89045cb9dc",
+      "src": "6b2d385a3e03"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "5fe23331a473",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "145d8cfea34a",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "f2462e7f1345",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "adabdb15e957",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "44fc8645d033",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "86c3c683a293",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "77899b6dc1d1",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move\u0000title": {
+      "out": "1f948153ce35",
+      "src": "101f1a1563c2"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000move_started": {
+      "out": "5fe23331a473",
+      "src": "fdf8384ee412"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000abort\u0000not_ready": {
+      "out": "145d8cfea34a",
+      "src": "fac588978e64"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000error\u0000no_usb_port": {
+      "out": "f2462e7f1345",
+      "src": "702169777754"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000board": {
+      "out": "794fa4713b7e",
+      "src": "4816cbfd74aa"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data\u0000port": {
+      "out": "0e2571dda0fa",
+      "src": "bf9d5d795fba"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000board": {
+      "out": "adabdb15e957",
+      "src": "2958e8f39d26"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000data_description\u0000port": {
+      "out": "44fc8645d033",
+      "src": "388732326e1f"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000description": {
+      "out": "86c3c683a293",
+      "src": "cd87f3b5f2cf"
+    },
+    "issues\u0000esp_usb_move_failed\u0000fix_flow\u0000step\u0000init\u0000title": {
+      "out": "77899b6dc1d1",
+      "src": "d29f0c246767"
+    },
+    "issues\u0000esp_usb_move_failed\u0000title": {
+      "out": "511dcd652530",
+      "src": "cef8072845b1"
     },
     "issues\u0000key_rotated\u0000fix_flow\u0000step\u0000confirm\u0000description": {
       "out": "28e3705e08a4",
@@ -8039,6 +9187,46 @@
     "issues\u0000needs_migration\u0000title": {
       "out": "be594d277967",
       "src": "05a54f8edc07"
+    },
+    "issues\u0000settings_lost\u0000description": {
+      "out": "2c4a2aa2770a",
+      "src": "f0669d892171"
+    },
+    "issues\u0000settings_lost\u0000title": {
+      "out": "0d1e3d495da0",
+      "src": "40eb50d8111a"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000abort\u0000restore_blocked": {
+      "out": "ba39913a9e8f",
+      "src": "82712f9baaea"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000cannot_connect": {
+      "out": "513e765a85ac",
+      "src": "330f79f826f6"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000error\u0000write_failed": {
+      "out": "a94dc06ec663",
+      "src": "f5420d2d816f"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000description": {
+      "out": "606c3b6fd5a7",
+      "src": "888c826b350d"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm\u0000title": {
+      "out": "30ebb8c8a0e2",
+      "src": "a3d7af02711b"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000description": {
+      "out": "48ebe2b159aa",
+      "src": "e66ae6aeadfa"
+    },
+    "issues\u0000settings_lost_restore\u0000fix_flow\u0000step\u0000confirm_untested\u0000title": {
+      "out": "550eb2141659",
+      "src": "39ee86da06e8"
+    },
+    "issues\u0000settings_lost_restore\u0000title": {
+      "out": "0d1e3d495da0",
+      "src": "40eb50d8111a"
     },
     "options\u0000step\u0000init\u0000data\u0000blocks_per_ack": {
       "out": "b3fa9ef0928e",

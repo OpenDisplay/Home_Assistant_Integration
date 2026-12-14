@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "De optie {option} kan niet worden gebruikt met rijmodus {drive_mode}, die deze niet toepast. Laat leeg of gebruik de standaard rijmodus."
     },
+    "esp_move_from_repair": {
+      "message": "Dit display wordt verplaatst naar firmware 3 vanuit de reparatie onder Instellingen → Reparaties, die vraagt om het bord."
+    },
     "firmware_other_major": {
       "message": "Firmware {version} is een nieuwe grote versie. Overschakelen vereist stappen die Home Assistant niet voor je kan uitvoeren, installeer deze daarom buiten Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Geen doelapparaten opgegeven."
     },
+    "settings_lost": {
+      "message": "{name} is zijn instellingen kwijtgeraakt bij de overstap naar firmware 3 en zou niets tekenen. Zie de reparatie onder Instellingen > Reparaties."
+    },
     "setup_connection_error": {
       "message": "Verbinding met het OpenDisplay-apparaat mislukt: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` is niet toegestaan. Voeg deze toe aan `allowlist_external_urls` in configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "Het display is niet verbonden via USB. Sluit het aan op Home Assistant of op een ESPHome USB-seriële proxy en start de update opnieuw."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "De verplaatsing van {name} is gestart. Volg deze via de firmware-update-entiteit. Deze reparatie verdwijnt zodra {name} firmware 3 draait; als de verplaatsing mislukt, wordt de reden getoond.",
+          "not_ready": "Home Assistant kan de verplaatsing voor {name} nu niet starten. Wacht tot de firmware-update-entiteit firmware 3 toont en open deze reparatie opnieuw."
+        },
+        "error": {
+          "no_usb_port": "Geen vrije seriële poort gevonden. Sluit het display via USB aan en dien opnieuw in."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Bord",
+              "port": "USB-poort"
+            },
+            "data_description": {
+              "board": "Het firmware 3-bord voor de hardware van dit display.",
+              "port": "De seriële poort waarop het display is aangesloten."
+            },
+            "description": "{name} draait firmware 2.x op een ESP32. Het wordt alleen via USB naar firmware 3 verplaatst: sluit het aan op Home Assistant of op een ESPHome USB-seriële proxy (bijvoorbeeld een Home Assistant Connect AUX-2 of een DIY ESP32-S3) via de USB-poort.\n\nKies het bord dat bij het display past; een verkeerde laat het zonder werkende firmware totdat de verplaatsing met het juiste bord wordt herhaald. Elk bord noemt de firmware 2.x-build die het vervangt. Poorten die door een andere integratie of app worden gebruikt, worden niet vermeld. Voor het schrijven controleert Home Assistant of de chip op de poort van {name} is.\n\nDe verplaatsing duurt ongeveer 2 minuten direct via USB en tot 10 minuten via een proxy. Volg het via de firmware-update-entiteit van het display. De instellingen worden meegenomen waar mogelijk, anders legt een reparatie uit hoe opnieuw in te stellen.",
+            "title": "Verplaats {name} naar firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} kan via USB naar firmware 3 worden verplaatst"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "De verplaatsing van {name} is gestart. Volg deze via de firmware-update-entiteit. Deze reparatie verdwijnt zodra {name} firmware 3 draait; als de verplaatsing mislukt, wordt de reden getoond.",
+          "not_ready": "Home Assistant kan de verplaatsing voor {name} nu niet starten. Wacht tot de firmware-update-entiteit firmware 3 toont en open deze reparatie opnieuw."
+        },
+        "error": {
+          "no_usb_port": "Geen vrije seriële poort gevonden. Sluit het display via USB aan en dien opnieuw in."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Bord",
+              "port": "USB-poort"
+            },
+            "data_description": {
+              "board": "Het firmware 3-bord voor de hardware van dit display.",
+              "port": "De seriële poort waarop het display is aangesloten."
+            },
+            "description": "{name} draait firmware 2.x op een ESP32. Het wordt alleen via USB naar firmware 3 verplaatst: sluit het aan op Home Assistant of op een ESPHome USB-seriële proxy (bijvoorbeeld een Home Assistant Connect AUX-2 of een DIY ESP32-S3) via de USB-poort.\n\nKies het bord dat bij het display past; een verkeerde laat het zonder werkende firmware totdat de verplaatsing met het juiste bord wordt herhaald. Elk bord noemt de firmware 2.x-build die het vervangt. Poorten die door een andere integratie of app worden gebruikt, worden niet vermeld. Voor het schrijven controleert Home Assistant of de chip op de poort van {name} is.\n\nDe verplaatsing duurt ongeveer 2 minuten direct via USB en tot 10 minuten via een proxy. Volg het via de firmware-update-entiteit van het display. De instellingen worden meegenomen waar mogelijk, anders legt een reparatie uit hoe opnieuw in te stellen.",
+            "title": "Verplaats {name} naar firmware 3 via USB"
+          }
+        }
+      },
+      "title": "{name} is niet verplaatst naar firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} kan zijn paneel niet tekenen"
+    },
+    "settings_lost": {
+      "description": "{name} draait nu firmware 3, maar de verplaatsing via USB heeft de instellingen gewist, dus het tekent niets. Home Assistant blijft werken met de opgeslagen instellingen.\n\nStel het display opnieuw in via de OpenDisplay-website of de CLI (`opendisplay migrate --from-backup` gebruikt een opgeslagen configuratie), en laad de integratie opnieuw. Deze reparatie verdwijnt zodra het display weer zijn instellingen heeft.",
+      "title": "{name} is zijn instellingen kwijtgeraakt bij de overstap naar firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "Home Assistant kan de instellingen niet herstellen: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Kon het display niet bereiken. Wek het en probeer opnieuw.",
+          "write_failed": "De instellingen konden niet worden geschreven, of ze werden niet correct teruggelezen."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} draait nu firmware 3, maar de verplaatsing via USB heeft de instellingen gewist, dus het tekent niets. Home Assistant heeft ze voor de verplaatsing opgeslagen.\n\nHome Assistant schrijft de opgeslagen instellingen terug naar {name}, met de stuurgegevens voor het paneel ({panel}), en leest ze terug ter controle. De sleutel, wifi-wachtwoord en FindMy-sleutels maken hier geen deel van uit: stel die opnieuw in als ze aanwezig waren.\n\nHoud {name} wakker en binnen bereik. Sommige panelen tekenen ongeveer 30 seconden na het schrijven opnieuw.",
+            "title": "Herstel de instellingen van {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} draait nu firmware 3, maar de verplaatsing via USB heeft de instellingen gewist, dus het tekent niets. Home Assistant heeft ze voor de verplaatsing opgeslagen.\n\nHome Assistant schrijft de opgeslagen instellingen terug naar {name}, met de stuurgegevens voor het paneel ({panel}), en leest ze terug ter controle. De sleutel, wifi-wachtwoord en FindMy-sleutels maken hier geen deel van uit: stel die opnieuw in als ze aanwezig waren.\n\nHoud {name} wakker en binnen bereik. Sommige panelen tekenen ongeveer 30 seconden na het schrijven opnieuw.\n\n**Ongetest:** deze stuurgegevens herhalen wat firmware 2.x naar dit paneel stuurde, maar niemand heeft het tekenen op firmware 3 nog bekeken. Als het beeld daarna verkeerd lijkt, meld dit dan.",
+            "title": "Herstel de instellingen van {name} met ongeteste stuurgegevens"
+          }
+        }
+      },
+      "title": "{name} is zijn instellingen kwijtgeraakt bij de overstap naar firmware 3"
     }
   },
   "options": {

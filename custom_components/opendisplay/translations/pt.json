@@ -143,6 +143,9 @@
     "drive_mode_unsupported_option": {
       "message": "A opção {option} não pode ser usada com o modo de condução {drive_mode}, que não a aplica. Deixar vazio ou usar o modo de condução predefinido."
     },
+    "esp_move_from_repair": {
+      "message": "Este display muda para o firmware 3 a partir da sua reparação em Configurações → Reparações, que pede a sua placa."
+    },
     "firmware_other_major": {
       "message": "O firmware {version} é uma nova versão principal. Atualizar para esta versão requer passos que o Home Assistant não pode executar, pelo que deve instalar fora do Home Assistant."
     },
@@ -200,6 +203,9 @@
     "no_targets_specified": {
       "message": "Nenhum dispositivo alvo especificado."
     },
+    "settings_lost": {
+      "message": "{name} perdeu as suas definições na mudança para o firmware 3 e não desenhava nada. Veja a sua reparação em Configurações > Reparações."
+    },
     "setup_connection_error": {
       "message": "Falha ao ligar ao dispositivo OpenDisplay: {error}"
     },
@@ -211,9 +217,64 @@
     },
     "url_not_allowed": {
       "message": "URL `{url}` não é permitida. Adicionar a `allowlist_external_urls` no configuration.yaml."
+    },
+    "usb_not_connected": {
+      "message": "O display não está ligado por USB. Ligue-o ao Home Assistant ou a um proxy serial USB ESPHome e inicie a atualização novamente."
     }
   },
   "issues": {
+    "esp_usb_move": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "A mudança de {name} foi iniciada. Acompanhe-a na entidade de atualização de firmware. Esta reparação desaparece assim que {name} estiver a correr o firmware 3; se a mudança falhar, mostra o motivo.",
+          "not_ready": "O Home Assistant não pode iniciar a mudança para {name} neste momento. Aguarde até que a entidade de atualização de firmware mostre o firmware 3 e depois abra esta reparação novamente."
+        },
+        "error": {
+          "no_usb_port": "Nenhuma porta serial livre encontrada. Ligue o display por USB e envie novamente."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "A placa do firmware 3 para o hardware deste display.",
+              "port": "A porta serial onde o display está ligado."
+            },
+            "description": "{name} corre firmware 2.x num ESP32. A mudança para o firmware 3 é feita apenas por USB: ligue-o ao Home Assistant ou a um proxy serial USB ESPHome (por exemplo, um Home Assistant Connect AUX-2 ou um ESP32-S3 DIY) pela sua porta USB.\n\nEscolha a placa que corresponde ao display; uma errada deixa-o sem firmware funcional até que a mudança seja repetida com a correta. Cada placa indica a build do firmware 2.x que substitui. Portas usadas por outra integração ou aplicação não são listadas. Antes de escrever, o Home Assistant verifica que o chip na porta é do {name}.\n\nA mudança demora cerca de 2 minutos diretamente por USB e até 10 minutos através de um proxy. Acompanhe-a na entidade de atualização de firmware do display. As suas definições são transferidas onde possível, caso contrário uma reparação explica como configurá-lo novamente.",
+            "title": "Mover {name} para o firmware 3 por USB"
+          }
+        }
+      },
+      "title": "{name} pode mudar para o firmware 3 por USB"
+    },
+    "esp_usb_move_failed": {
+      "fix_flow": {
+        "abort": {
+          "move_started": "A mudança de {name} foi iniciada. Acompanhe-a na entidade de atualização de firmware. Esta reparação desaparece assim que {name} estiver a correr o firmware 3; se a mudança falhar, mostra o motivo.",
+          "not_ready": "O Home Assistant não pode iniciar a mudança para {name} neste momento. Aguarde até que a entidade de atualização de firmware mostre o firmware 3 e depois abra esta reparação novamente."
+        },
+        "error": {
+          "no_usb_port": "Nenhuma porta serial livre encontrada. Ligue o display por USB e envie novamente."
+        },
+        "step": {
+          "init": {
+            "data": {
+              "board": "Placa",
+              "port": "Porta USB"
+            },
+            "data_description": {
+              "board": "A placa do firmware 3 para o hardware deste display.",
+              "port": "A porta serial onde o display está ligado."
+            },
+            "description": "{name} corre firmware 2.x num ESP32. A mudança para o firmware 3 é feita apenas por USB: ligue-o ao Home Assistant ou a um proxy serial USB ESPHome (por exemplo, um Home Assistant Connect AUX-2 ou um ESP32-S3 DIY) pela sua porta USB.\n\nEscolha a placa que corresponde ao display; uma errada deixa-o sem firmware funcional até que a mudança seja repetida com a correta. Cada placa indica a build do firmware 2.x que substitui. Portas usadas por outra integração ou aplicação não são listadas. Antes de escrever, o Home Assistant verifica que o chip na porta é do {name}.\n\nA mudança demora cerca de 2 minutos diretamente por USB e até 10 minutos através de um proxy. Acompanhe-a na entidade de atualização de firmware do display. As suas definições são transferidas onde possível, caso contrário uma reparação explica como configurá-lo novamente.",
+            "title": "Mover {name} para o firmware 3 por USB"
+          }
+        }
+      },
+      "title": "{name} não mudou para o firmware 3"
+    },
     "key_rotated": {
       "fix_flow": {
         "step": {
@@ -247,6 +308,32 @@
         }
       },
       "title": "{name} não consegue desenhar o seu painel"
+    },
+    "settings_lost": {
+      "description": "{name} está agora a correr o firmware 3, mas a mudança por USB apagou as suas definições, por isso não desenha nada. O Home Assistant continua a funcionar com as definições que tinha guardado.\n\nConfigure o display novamente com o website OpenDisplay ou a CLI (`opendisplay migrate --from-backup` usa uma configuração guardada), depois recarregue a integração. Esta reparação desaparece assim que o display tiver as suas definições novamente.",
+      "title": "{name} perdeu as suas definições na mudança para o firmware 3"
+    },
+    "settings_lost_restore": {
+      "fix_flow": {
+        "abort": {
+          "restore_blocked": "O Home Assistant não pode restaurar as definições: {reason}"
+        },
+        "error": {
+          "cannot_connect": "Não foi possível alcançar o display. Acorde-o e tente novamente.",
+          "write_failed": "As definições não puderam ser escritas ou não foram lidas corretamente."
+        },
+        "step": {
+          "confirm": {
+            "description": "{name} está agora a correr o firmware 3, mas a mudança por USB apagou as suas definições, por isso não desenha nada. O Home Assistant guardou-as antes da mudança.\n\nO Home Assistant escreve as definições guardadas de volta para {name}, com os dados de drive para o seu painel ({panel}), e lê-as para verificar. A sua chave, palavra-passe WiFi e chaves FindMy não fazem parte delas: defina-as novamente depois se as tinha.\n\nMantenha {name} acordado e dentro do alcance. Alguns painéis redesenham durante cerca de 30 segundos após a escrita.",
+            "title": "Restaurar as definições de {name}"
+          },
+          "confirm_untested": {
+            "description": "{name} está agora a correr o firmware 3, mas a mudança por USB apagou as suas definições, por isso não desenha nada. O Home Assistant guardou-as antes da mudança.\n\nO Home Assistant escreve as definições guardadas de volta para {name}, com os dados de drive para o seu painel ({panel}), e lê-as para verificar. A sua chave, palavra-passe WiFi e chaves FindMy não fazem parte delas: defina-as novamente depois se as tinha.\n\nMantenha {name} acordado e dentro do alcance. Alguns painéis redesenham durante cerca de 30 segundos após a escrita.\n\n**Não testado:** estes dados de drive repetem o que o firmware 2.x enviava para este painel, mas ninguém viu o desenho no firmware 3 ainda. Se a imagem parecer errada depois, reporte.",
+            "title": "Restaurar as definições de {name} com dados de drive não testados"
+          }
+        }
+      },
+      "title": "{name} perdeu as suas definições na mudança para o firmware 3"
     }
   },
   "options": {
