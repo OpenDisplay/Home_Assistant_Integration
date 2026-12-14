@@ -62,6 +62,13 @@ package = false
 # mutually exclusive lets `uv lock` resolve both into a single uv.lock.
 conflicts = [[{ group = "dev" }, { group = "min-ha" }]]
 
+# TEMPORARY, remove before merge: the wake-info API is not in a py-opendisplay
+# release yet, so CI installs the library from the branch of
+# OpenDisplay/py-opendisplay#285. Once that is released, drop this table and
+# raise the py-opendisplay pin above and in manifest.json.
+[tool.uv.sources]
+py-opendisplay = { git = "https://github.com/gcormier/py-opendisplay", branch = "feat/msd-wake-info" }
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
