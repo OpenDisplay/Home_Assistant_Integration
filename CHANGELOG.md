@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.3.1](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.3.0...4.3.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* require odl-renderer 0.5.18 so icons are drawn without anti-aliasing ([7c75fc2](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/7c75fc28e589e1d3d9fc0e1649a55569117de9ac))
+
 ## [4.3.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.2.0...4.3.0) (2026-12-10)
 
 
