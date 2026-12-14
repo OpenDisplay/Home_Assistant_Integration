@@ -3,7 +3,7 @@ revision = 5
 requires-python = ">=3.14.2"
 resolution-markers = [
     "platform_machine == 'x86_64' and sys_platform == 'darwin' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha'",
-    "(platform_machine != 'x86_64' or sys_platform != 'darwin') and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha'",
+    "(platform_machine != 'x86_64' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (sys_platform != 'darwin' and extra != 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')",
     "extra == 'group-25-opendisplay-homeassistant-dev' and extra != 'group-25-opendisplay-homeassistant-min-ha'",
     "extra != 'group-25-opendisplay-homeassistant-dev' and extra != 'group-25-opendisplay-homeassistant-min-ha'",
 ]
@@ -1259,7 +1259,7 @@ dependencies = [
     { name = "bluetooth-auto-recovery", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "bluetooth-data-tools", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "btsocket", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
-    { name = "dbus-fast", marker = "(sys_platform == 'linux' or extra == 'group-25-opendisplay-homeassistant-dev') and extra == 'group-25-opendisplay-homeassistant-min-ha'" },
+    { name = "dbus-fast", marker = "(sys_platform == 'linux' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (extra == 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b4/19/5ea527f2d5e5f5cfbefa94bd5b2f0859af497e2bfccb19dd6e23deb258f2/habluetooth-7.1.2.tar.gz", hash = "sha256:8f48153ad7df1f423d7aa209f6a9a6940da8d17cc604abc67444517da3db0656", size = 128577, upload-time = "2026-09-22T14:08:28.603Z" }
 wheels = [
@@ -1918,7 +1918,7 @@ wheels = [
 
 [[package]]
 name = "odl-renderer"
-version = "0.5.17"
+version = "0.5.18"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1926,9 +1926,9 @@ dependencies = [
     { name = "python-resize-image" },
     { name = "qrcode", extra = ["pil"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/72/52/084a52a57a42bbed47c343fb02c4bf04112bccdfaf9c6c85c769df57ec5a/odl_renderer-0.5.17.tar.gz", hash = "sha256:29fec62c7e7fadac7d9c0b1c30424cec183eee3d5762e54c548c88842b68886f", size = 1224221, upload-time = "2026-12-06T12:27:49.191Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5e/b6/35e94f9a827f32d95a616401cab76e89bef3fb3e48cffeac81a1d4472307/odl_renderer-0.5.18.tar.gz", hash = "sha256:a3708e48d61fe175a591e64cae2684902e1dac505e4634dd840e22e9fbd78550", size = 1224419, upload-time = "2026-12-14T12:12:59.317Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/71/23639fdf2562c7f6995a63344efeb518bb31c96591ecafa107d5212f6d96/odl_renderer-0.5.17-py3-none-any.whl", hash = "sha256:a5629a401233d03fa2ec92972e771b55172859ec2ddedee6d71cbab3ff441244", size = 903363, upload-time = "2026-12-06T12:27:47.536Z" },
+    { url = "https://files.pythonhosted.org/packages/96/0c/621864834dff22bfe8c9c0e6f43c0ff4df8c827a6c7e430355ef74bb9d25/odl_renderer-0.5.18-py3-none-any.whl", hash = "sha256:b2ab3fa1eb3a8a2dd3ea4478763873ea320104679e1df130ab4b55769f4d40e0", size = 903450, upload-time = "2026-12-14T12:12:57.917Z" },
 ]
 
 [[package]]
@@ -1960,7 +1960,7 @@ min-ha = [
 
 [package.metadata]
 requires-dist = [
-    { name = "odl-renderer", specifier = "==0.5.17" },
+    { name = "odl-renderer", specifier = "==0.5.18" },
     { name = "py-opendisplay", extras = ["silabs-ota", "usb"], specifier = "==8.15.0" },
 ]
 
@@ -2463,7 +2463,7 @@ resolution-markers = [
     "platform_machine != 'x86_64' or sys_platform != 'darwin'",
 ]
 dependencies = [
-    { name = "colorama", marker = "(sys_platform == 'win32' or extra == 'group-25-opendisplay-homeassistant-dev') and extra == 'group-25-opendisplay-homeassistant-min-ha'" },
+    { name = "colorama", marker = "(sys_platform == 'win32' and extra == 'group-25-opendisplay-homeassistant-min-ha') or (extra == 'group-25-opendisplay-homeassistant-dev' and extra == 'group-25-opendisplay-homeassistant-min-ha')" },
     { name = "iniconfig", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "packaging", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
     { name = "pluggy", marker = "extra == 'group-25-opendisplay-homeassistant-min-ha'" },
