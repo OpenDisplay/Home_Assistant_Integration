@@ -156,7 +156,7 @@ def _button_ids(registry: er.EntityRegistry, entry: MockConfigEntry) -> set[str]
     return {
         e.unique_id
         for e in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if e.domain == "event"
+        if e.domain == "event" and "-button_" in e.unique_id
     }
 
 

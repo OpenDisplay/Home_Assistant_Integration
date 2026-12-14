@@ -105,6 +105,38 @@
                         }
                     }
                 }
+            },
+            "wake": {
+                "name": "Wake",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "unknown": "Unknown",
+                            "power_on": "Power on",
+                            "timer": "Sleep timer",
+                            "button": "Button",
+                            "rtc_power_on": "RTC power on",
+                            "reset_pin": "Reset pin",
+                            "software": "Software restart",
+                            "watchdog": "Watchdog or crash",
+                            "brownout": "Brownout",
+                            "nfc_field": "NFC field",
+                            "other": "Other",
+                            "scheduled": "Scheduled",
+                            "restart": "Restart"
+                        }
+                    }
+                }
+            },
+            "sleep": {
+                "name": "Sleep",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "asleep": "Asleep"
+                        }
+                    }
+                }
             }
         },
         "sensor": {
@@ -119,6 +151,27 @@
             },
             "last_seen": {
                 "name": "Last seen"
+            },
+            "last_wake": {
+                "name": "Last wake",
+                "state": {
+                    "unknown": "Unknown",
+                    "power_on": "Power on",
+                    "timer": "Sleep timer",
+                    "button": "Button",
+                    "rtc_power_on": "RTC power on",
+                    "reset_pin": "Reset pin",
+                    "software": "Software restart",
+                    "watchdog": "Watchdog or crash",
+                    "brownout": "Brownout",
+                    "nfc_field": "NFC field",
+                    "other": "Other",
+                    "scheduled": "Scheduled",
+                    "restart": "Restart"
+                }
+            },
+            "next_wake": {
+                "name": "Next wake"
             }
         },
         "update": {
