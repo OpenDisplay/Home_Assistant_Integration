@@ -47,6 +47,12 @@ from opendisplay import (
 )
 
 from .ble_lock import ble_connection
+from .claim import (
+    ClaimSteps,
+    PendingClaimKeyStore,
+    async_pending_key_store,
+    claim_offered,
+)
 from .const import (
     CONF_ENCRYPTION_KEY,
     CONF_GITHUB_TOKEN,
@@ -155,8 +161,12 @@ def _options_schema() -> vol.Schema:
 _ENCRYPTION_KEY_VALIDATOR = vol.All(str.strip, str.lower, vol.Match(r"^[0-9a-f]{32}$"))
 
 
-class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for OpenDisplay."""
+class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for OpenDisplay.
+
+    A display on firmware 3.5 or later that nobody has claimed is offered a claim once it
+    connects (not required): ``claim_offer`` lets the user claim it now or add it as it is.
+    """
 
     MINOR_VERSION = 2
 
@@ -169,6 +179,8 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
         self._zeroconf_port: int = DEFAULT_LAN_PORT
         self._zeroconf_tls: bool = False
         self._zeroconf_name: str = ""
+        self._offer_claim = False
+        self._pending_claimed: dict[str, str] = {}
 
     @staticmethod
     @callback
@@ -179,10 +191,15 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_test_connection(
         self, address: str, encryption_key: bytes | None = None
     ) -> None:
-        """Connect to the device and verify it responds."""
+        """Connect to the device and verify it responds.
+
+        Notes whether to offer a claim (``_offer_claim``). A display that an earlier attempt
+        claimed opens with the key that attempt kept (``_pending_claimed``).
+        """
         ble_device = async_ble_device_from_address(self.hass, address, connectable=True)
         if ble_device is None:
             raise BLEConnectionError(f"Could not find connectable device for {address}")
+        pending = await async_pending_key_store(self.hass, address)
 
         # Bound the whole probe (link, firmware version, identity, security, config) so a
         # wedged BLE link can't freeze the config dialog. A breach is surfaced as
@@ -196,9 +213,15 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                         address=address,
                         ble_device=ble_device,
                         encryption_key=encryption_key,
-                    ),
+                        key_store=pending,
+                        rotate_legacy_key=False,
+                    ) as device,
                 ):
-                    pass
+                    self._offer_claim = claim_offered(
+                        device.profile.firmware, device.security.status
+                    )
+                    if device.security.sec2_session_open and encryption_key is None:
+                        self._pending_claimed = pending.entry_data()
         except TimeoutError as err:
             raise BLEConnectionError(
                 f"Connection probe exceeded {CONNECT_PROBE_DEADLINE_S:.0f}s"
@@ -346,7 +369,7 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error")
                 errors["base"] = "unknown"
             else:
-                return self.async_create_entry(title=self._discovery_info.name, data={})
+                return await self._async_add(self._discovery_info.name)
 
         self._set_confirm_only()
         return self.async_show_form(
@@ -382,10 +405,7 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error")
                 errors["base"] = "unknown"
             else:
-                return self.async_create_entry(
-                    title=self._discovered_devices[address].name,
-                    data={},
-                )
+                return await self._async_add(self._discovered_devices[address].name)
         else:
             current_addresses = self._async_current_ids(include_ignore=False)
             for discovery_info in async_discovered_service_info(self.hass):
@@ -411,6 +431,48 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+        )
+
+    async def _async_add(self, name: str) -> ConfigFlowResult:
+        """Create the entry, or first offer to claim a display that nobody has claimed."""
+        if self._pending_claimed:
+            return self.async_create_entry(title=name, data=self._pending_claimed)
+        if not self._offer_claim:
+            return self.async_create_entry(title=name, data={})
+        assert self.unique_id is not None
+        self._claim_address, self._claim_name = self.unique_id, name
+        return await self.async_step_claim_offer()
+
+    async def async_step_claim_offer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Offer to claim the display now, or to add it as it is."""
+        return self.async_show_menu(
+            step_id="claim_offer",
+            menu_options=["claim", "claim_skip"],
+            description_placeholders={"name": self._claim_name},
+        )
+
+    async def async_step_claim(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Claim the display before adding it; its key goes into the entry."""
+        self._claim_store = await async_pending_key_store(
+            self.hass, self._claim_address
+        )
+        return await super().async_step_claim(user_input)
+
+    async def async_step_claim_skip(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add the display unclaimed; a repair issue keeps offering the claim."""
+        return self.async_create_entry(title=self._claim_name, data={})
+
+    async def _async_claim_finished(self) -> ConfigFlowResult:
+        """Add the claimed display with its key; setup drops the pending copy."""
+        assert isinstance(self._claim_store, PendingClaimKeyStore)
+        return self.async_create_entry(
+            title=self._claim_name, data=self._claim_store.entry_data()
         )
 
     async def _async_try_connection(

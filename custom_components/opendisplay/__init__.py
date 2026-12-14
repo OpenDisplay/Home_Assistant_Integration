@@ -42,6 +42,7 @@ from opendisplay.models.config_json import config_from_json
 from opendisplay.protocol import parse_config_response, serialize_config
 
 from .ble_lock import async_get_ble_lock, ble_connection
+from .claim import async_drop_pending_claim, claim_offered
 from .const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
@@ -58,6 +59,7 @@ from .repairs import (
     async_restore_settings,
     async_update_needs_migration_issue,
     async_update_settings_lost_issue,
+    async_update_unclaimed_issue,
 )
 from .services import async_setup_services
 from .sleep import SleepProfile
@@ -373,6 +375,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
                     firmware_update_offered = device.profile.permissions.firmware_update
+                    unclaimed = claim_offered(fw, device.security.status)
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -424,6 +427,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 )
             async_update_needs_migration_issue(hass, entry, needs_migration)
             async_update_settings_lost_issue(hass, entry, settings_lost)
+            async_update_unclaimed_issue(hass, entry, unclaimed)
+            if encryption_key is not None:
+                # A display claimed while it was added: its key now lives in the entry.
+                await async_drop_pending_claim(hass, address, encryption_key.hex())
 
     # Imported here rather than at module scope because update.py imports from
     # this module — a top-level import would be circular. Sharing the formatter

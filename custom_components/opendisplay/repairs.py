@@ -6,6 +6,9 @@ bundled panel database and keeps every other packet; the fix flow saves a backup
 
 A 2.x ESP32 display moves to firmware 3 over USB only, and which release board it is cannot be
 read from it: the fix flow asks for the board and the USB port, and the update entity moves it.
+
+A display on firmware 3.5 or later takes updates only once it is claimed: while it is unclaimed,
+an issue offers the claim, and its fix flow runs it (``claim.ClaimSteps``).
 """
 
 from __future__ import annotations
@@ -60,6 +63,7 @@ from opendisplay.setup.configure import (
 )
 
 from .ble_lock import ble_connection
+from .claim import ClaimSteps
 from .const import CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLINE_S
 from .keystore import EntryKeyStore
 
@@ -614,6 +618,63 @@ class NeedsMigrationRepairFlow(RepairsFlow):
         )
 
 
+_UNCLAIMED_PREFIX = "unclaimed_"
+
+
+def unclaimed_issue_id(entry: ConfigEntry) -> str:
+    """Return the repair issue id for a display that nobody has claimed."""
+    return f"{_UNCLAIMED_PREFIX}{entry.entry_id}"
+
+
+@callback
+def async_update_unclaimed_issue(
+    hass: HomeAssistant, entry: ConfigEntry, unclaimed: bool
+) -> None:
+    """Raise the issue while a firmware 3.5 display is unclaimed, and remove it after."""
+    issue_id = unclaimed_issue_id(entry)
+    if not unclaimed:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="unclaimed",
+        translation_placeholders={"name": entry.title},
+        data={"entry_id": entry.entry_id},
+    )
+
+
+class ClaimRepairFlow(ClaimSteps, RepairsFlow):
+    """Claim an unclaimed display; its key goes into the entry, which then reloads."""
+
+    def __init__(self, entry_id: str) -> None:
+        """Remember which entry's display to claim."""
+        self._entry_id = entry_id
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        """Start the claim on the entry's display."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or entry.unique_id is None:
+            return self.async_create_entry(data={})
+        self._claim_address, self._claim_name = entry.unique_id, entry.title
+        self._claim_store = EntryKeyStore(self.hass, entry)
+        return await self.async_step_claim()
+
+    async def _async_claim_finished(self) -> RepairsFlowResult:
+        """Reload the entry, which now connects with the new key; the issue goes."""
+        self.hass.config_entries.async_schedule_reload(self._entry_id)
+        return self.async_create_entry(data={})
+
+    async def _async_claim_unsure(self) -> None:
+        """Reload, so a key the display took is tried and the issue follows the display."""
+        self.hass.config_entries.async_schedule_reload(self._entry_id)
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
@@ -624,6 +685,8 @@ async def async_create_fix_flow(
         return NeedsMigrationRepairFlow(entry_id)
     if issue_id.startswith(_SETTINGS_LOST_PREFIX):
         return RestoreSettingsRepairFlow(entry_id)
+    if issue_id.startswith(_UNCLAIMED_PREFIX):
+        return ClaimRepairFlow(entry_id)
     if issue_id.startswith(_ESP_USB_MOVE_PREFIX):
         boards = [
             (str(board), str(label)) for board, label in json.loads(str(data["boards"]))

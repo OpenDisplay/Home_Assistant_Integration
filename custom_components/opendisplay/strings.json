@@ -8,13 +8,20 @@
       "no_mac": "The discovered device did not advertise a MAC address and cannot be set up.",
       "not_supported": "Device not supported",
       "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "already_claimed": "{name} is already claimed.",
+      "claim_failed": "The claim of {name} did not complete: {error}. Try again.",
+      "claim_no_screen": "{name} has no screen to show a code on. Claim it with the OpenDisplay website or the `opendisplay` command line tool instead.",
+      "claim_not_accepted": "The button on {name} was not held again in time, so the claim did not complete. {name} may refuse drawing for up to 10 minutes; switching it off and on ends that. Then try again."
     },
     "error": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
       "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
       "invalid_key_format": "The encryption key must be exactly 32 hexadecimal characters (0-9, a-f).",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "hold_not_seen": "Nothing happened yet. Hold the button for about 5 seconds (less than 8), let go, then select Submit again.",
+      "not_in_claim_mode": "{name} is not in claim mode. Try again.",
+      "code_mismatch": "That code does not match. {name} now draws a new one: type the new code."
     },
     "flow_title": "{name}",
     "step": {
@@ -53,6 +60,40 @@
           "address": "Select the Bluetooth device to set up."
         },
         "description": "[%key:component::bluetooth::config::step::user::description%]"
+      },
+      "claim_offer": {
+        "title": "Claim {name}?",
+        "description": "{name} is not claimed. Claiming gives it a key that only Home Assistant holds, so nobody else nearby can change it. Firmware updates need a claim.\n\nYou can also claim it later: Home Assistant shows a repair for it.",
+        "menu_options": {
+          "claim": "Claim it now",
+          "claim_skip": "Add it without claiming"
+        }
+      },
+      "claim_hold": {
+        "title": "Hold the button on {name}",
+        "description": "Hold the button on {name} for about 5 seconds, then let go, and select Submit. Keep this dialog open: the hold counts only while Home Assistant is connected.\n\n{name} then restarts into claim mode and draws a six-digit code. Reconnecting can take up to a minute."
+      },
+      "claim_gesture": {
+        "title": "Put {name} in claim mode",
+        "description": "Switch {name} off and on, wait about 5 seconds, then switch it off and on again. Leave it off for at least 2 seconds each time. Then select Submit."
+      },
+      "claim_code": {
+        "title": "Type the code from {name}",
+        "description": "{name} now draws a six-digit code; a colour panel can take a minute. Type it here.\n\nIf a code was already showing before you started, stop: someone else is claiming {name}.",
+        "data": {
+          "code": "Code"
+        }
+      },
+      "claim_code_hold": {
+        "title": "Type the code from {name}",
+        "description": "{name} now draws a six-digit code; a colour panel can take a minute. Type it here. After that, you hold the button on {name} once more to accept the claim.\n\nIf a code was already showing before you started, stop: someone else is claiming {name}.",
+        "data": {
+          "code": "Code"
+        }
+      },
+      "claim_accept": {
+        "title": "Accept the claim on {name}",
+        "description": "The code matches. Hold the button on {name} again for about 5 seconds, then let go, and select Submit. You have about a minute."
       }
     }
   },
@@ -652,6 +693,52 @@
         },
         "abort": {
           "restore_blocked": "Home Assistant cannot restore the settings: {reason}"
+        }
+      }
+    },
+    "unclaimed": {
+      "title": "{name} is not claimed",
+      "fix_flow": {
+        "step": {
+          "claim_hold": {
+            "title": "Hold the button on {name}",
+            "description": "Hold the button on {name} for about 5 seconds, then let go, and select Submit. Keep this dialog open: the hold counts only while Home Assistant is connected.\n\n{name} then restarts into claim mode and draws a six-digit code. Reconnecting can take up to a minute."
+          },
+          "claim_gesture": {
+            "title": "Put {name} in claim mode",
+            "description": "Switch {name} off and on, wait about 5 seconds, then switch it off and on again. Leave it off for at least 2 seconds each time. Then select Submit."
+          },
+          "claim_code": {
+            "title": "Type the code from {name}",
+            "description": "{name} now draws a six-digit code; a colour panel can take a minute. Type it here.\n\nIf a code was already showing before you started, stop: someone else is claiming {name}.",
+            "data": {
+              "code": "Code"
+            }
+          },
+          "claim_code_hold": {
+            "title": "Type the code from {name}",
+            "description": "{name} now draws a six-digit code; a colour panel can take a minute. Type it here. After that, you hold the button on {name} once more to accept the claim.\n\nIf a code was already showing before you started, stop: someone else is claiming {name}.",
+            "data": {
+              "code": "Code"
+            }
+          },
+          "claim_accept": {
+            "title": "Accept the claim on {name}",
+            "description": "The code matches. Hold the button on {name} again for about 5 seconds, then let go, and select Submit. You have about a minute."
+          }
+        },
+        "abort": {
+          "already_claimed": "{name} is already claimed.",
+          "claim_failed": "The claim of {name} did not complete: {error}. Try again.",
+          "claim_no_screen": "{name} has no screen to show a code on. Claim it with the OpenDisplay website or the `opendisplay` command line tool instead.",
+          "claim_not_accepted": "The button on {name} was not held again in time, so the claim did not complete. {name} may refuse drawing for up to 10 minutes; switching it off and on ends that. Then try again.",
+          "cannot_connect": "Home Assistant cannot reach {name}. Keep it awake and in range, then try again."
+        },
+        "error": {
+          "hold_not_seen": "Nothing happened yet. Hold the button for about 5 seconds (less than 8), let go, then select Submit again.",
+          "not_in_claim_mode": "{name} is not in claim mode. Try again.",
+          "code_mismatch": "That code does not match. {name} now draws a new one: type the new code.",
+          "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]"
         }
       }
     }
