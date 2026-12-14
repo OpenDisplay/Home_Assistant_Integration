@@ -18,6 +18,7 @@ CONF_DEVICE_UID = "device_uid"
 CONF_HOST = "host"
 CONF_PORT = "port"
 CONF_TLS = "tls"
+CONF_LAN_ONLY = "lan_only"
 
 # Default LAN ports (SECTION 9). Plaintext is the configured base port; TLS is
 # derived as base + 1. Clients learn the live port from the mDNS SRV record.

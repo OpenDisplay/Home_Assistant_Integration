@@ -10,7 +10,8 @@ Resolution rule (H3): prefer WiFi when the entry carries a ``CONF_HOST`` *and* t
 device was seen via mDNS within ``MDNS_FRESHNESS_WINDOW`` (fed by the zeroconf
 config-flow step, see ``note_mdns_seen``); otherwise use BLE. Any WiFi failure
 (unreachable / connect / TLS handshake / mid-transfer / stale port) falls back to
-BLE for that same delivery — a hard requirement — via ``async_run_with_fallback``.
+BLE for that same delivery via ``async_run_with_fallback``. Explicit LAN-only
+entries keep using their stored TCP endpoint when the mDNS sighting expires.
 """
 
 from __future__ import annotations
@@ -31,12 +32,14 @@ from opendisplay import (
     BLETimeoutError,
     Device,
     OpenDisplayConnectionError,
+    OpenDisplayError,
     OpenDisplayTimeoutError,
     connect,
 )
 
 from .const import (
     CONF_HOST,
+    CONF_LAN_ONLY,
     CONF_PORT,
     CONF_TLS,
     DEFAULT_LAN_PORT,
@@ -98,6 +101,9 @@ def resolve_transport(entry: OpenDisplayConfigEntry) -> ResolvedTransport:
     tls = bool(data.get(CONF_TLS))
     if not host:
         return ResolvedTransport(False, None, port, tls)
+
+    if data.get(CONF_LAN_ONLY):
+        return ResolvedTransport(True, host, port, tls)
 
     last_seen = _mdns_last_seen(entry)
     fresh = (
@@ -251,6 +257,10 @@ async def async_run_with_fallback(
                 tls=resolved.tls,
             )
         except WIFI_FALLBACK_EXCEPTIONS as err:
+            if entry.data.get(CONF_LAN_ONLY):
+                if not isinstance(err, OpenDisplayError):
+                    raise OpenDisplayConnectionError(str(err)) from err
+                raise
             _LOGGER.warning(
                 "%s: WiFi delivery to %s:%s failed (%s); falling back to BLE",
                 address,
@@ -261,6 +271,9 @@ async def async_run_with_fallback(
         else:
             record_last_transport(entry, TRANSPORT_WIFI)
             return TRANSPORT_WIFI
+
+    if entry.data.get(CONF_LAN_ONLY):
+        raise OpenDisplayConnectionError("LAN-only entry has no configured host")
 
     ble_device = async_ble_device_from_address(hass, address, connectable=True)
     if ble_device is None:

@@ -51,6 +51,12 @@
                 "description": "Choose a device to set up"
             },
             "zeroconf_confirm": {
+                "data": {
+                    "lan_only": "Use the local network only"
+                },
+                "data_description": {
+                    "lan_only": "Enable this for a display or bridge that cannot connect over Bluetooth."
+                },
                 "description": "Do you want to set up {name}, discovered over WiFi?",
                 "title": "OpenDisplay device found"
             }

@@ -1030,11 +1030,17 @@ def mock_render() -> Generator[MagicMock]:
         yield render
 
 
+@pytest.mark.parametrize(
+    "config_entry_data",
+    [{}, {"host": "192.0.2.10", "lan_only": True}],
+    ids=["ble", "lan-only"],
+)
 async def test_drawcustom_renders_and_uploads(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_upload_device: MagicMock,
     mock_render: MagicMock,
+    mock_opendisplay_connect: MagicMock,
 ) -> None:
     """A payload is rendered at the panel's size and sent to the device."""
     response = await hass.services.async_call(
@@ -1052,6 +1058,9 @@ async def test_drawcustom_renders_and_uploads(
     assert mock_render.await_args.kwargs["height"] == 128
     mock_upload_device.upload_prepared_image.assert_awaited_once()
     assert response["status"] == "delivered"
+    if mock_config_entry.data.get("lan_only"):
+        assert mock_opendisplay_connect.call_args.kwargs["host"] == "192.0.2.10"
+        assert "ble_device" not in mock_opendisplay_connect.call_args.kwargs
 
 
 @pytest.mark.parametrize(
