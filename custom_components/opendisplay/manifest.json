@@ -30,7 +30,7 @@
     "silabs-ble-ota==0.1.0",
     "odl-renderer>=0.5.18,<0.6"
   ],
-  "version": "4.3.0",
+  "version": "4.3.1",
   "zeroconf": [
     "_opendisplay._tcp.local."
   ]
