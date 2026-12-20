@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from odl_renderer import IconPath, IconSet, IconSetLoadError, build_icon_font
 from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
@@ -1678,3 +1679,188 @@ async def test_no_drive_mode_before_firmware_3_or_for_mode_0(
     assert exc_info.value.translation_key == "unknown_drive_mode"
     assert exc_info.value.translation_placeholders["available"] == available
     mock_show_prepared.assert_not_awaited()
+
+
+# --- drawcustom icon sets ---------------------------------------------------
+
+
+@pytest.fixture
+def mock_load_icon_set() -> Generator[AsyncMock]:
+    """Stand in for downloading and building an icon set."""
+    with patch(
+        "custom_components.opendisplay.services.load_iconify_set",
+        AsyncMock(side_effect=lambda prefix, *args, **kwargs: f"set:{prefix}"),
+    ) as load:
+        yield load
+
+
+async def _drawcustom(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, payload: list[dict]
+) -> dict:
+    return await hass.services.async_call(
+        DOMAIN,
+        "drawcustom",
+        {"device_id": [_device_id(hass, mock_config_entry)], "payload": payload},
+        blocking=True,
+        return_response=True,
+    )
+
+
+async def test_drawcustom_loads_the_icon_sets_a_payload_names(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    mock_load_icon_set: AsyncMock,
+) -> None:
+    """Every icon prefix other than mdi is loaded and handed to the renderer.
+
+    `phu` is the prefix the Custom Brand Icons frontend plugin uses in Home
+    Assistant; Iconify publishes the same set as `cbi`.
+    """
+    await _drawcustom(
+        hass,
+        mock_config_entry,
+        [
+            {"type": "icon", "value": "phu:eggs", "x": 0, "y": 0, "size": 24},
+            {
+                "type": "icon",
+                "value": "simple-icons:homeassistant",
+                "x": 0,
+                "y": 0,
+                "size": 24,
+            },
+            {"type": "icon", "value": "home", "x": 0, "y": 0, "size": 24},
+            {
+                "type": "icon_sequence",
+                "icons": ["mdi:home", "maki:cafe", "phu:chicken"],
+                "x": 0,
+                "y": 0,
+                "size": 24,
+            },
+            {"type": "text", "value": "not:an-icon", "x": 0, "y": 0},
+        ],
+    )
+
+    loaded = {call.args[0]: call.args[1] for call in mock_load_icon_set.await_args_list}
+    assert set(loaded) == {"cbi", "simple-icons", "maki"}
+    assert set(loaded.values()) == {hass.config.cache_path("odl_renderer", "icon_sets")}
+    assert mock_load_icon_set.await_count == 3
+    assert mock_render.await_args.kwargs["icon_sets"] == {
+        "phu": "set:cbi",
+        "simple-icons": "set:simple-icons",
+        "maki": "set:maki",
+    }
+
+
+async def test_drawcustom_with_only_mdi_icons_loads_nothing(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    mock_load_icon_set: AsyncMock,
+) -> None:
+    """A payload without custom icon sets never touches the network for them."""
+    await _drawcustom(
+        hass,
+        mock_config_entry,
+        [
+            {"type": "icon", "value": "mdi:home", "x": 0, "y": 0, "size": 24},
+            {"type": "icon", "value": "home", "x": 0, "y": 0, "size": 24},
+            {"type": "text", "value": "hi"},
+        ],
+    )
+
+    mock_load_icon_set.assert_not_awaited()
+    assert mock_render.await_args.kwargs["icon_sets"] == {}
+
+
+async def test_drawcustom_reports_an_icon_set_that_cannot_be_loaded(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    mock_load_icon_set: AsyncMock,
+) -> None:
+    """A set that is missing or cannot be downloaded fails the call by name."""
+    mock_load_icon_set.side_effect = IconSetLoadError(
+        "Icon set 'nope' not found on Iconify"
+    )
+
+    with pytest.raises(HomeAssistantError) as err:
+        await _drawcustom(
+            hass,
+            mock_config_entry,
+            [{"type": "icon", "value": "nope:thing", "x": 0, "y": 0, "size": 24}],
+        )
+
+    assert err.value.translation_key == "icon_set_unavailable"
+    assert err.value.translation_placeholders == {
+        "icon_set": "nope",
+        "reason": "Icon set 'nope' not found on Iconify",
+    }
+    mock_render.assert_not_awaited()
+    mock_upload_device.upload_prepared_image.assert_not_awaited()
+
+
+@pytest.mark.parametrize("value", ["Not A Prefix:x", ":x", 123, None, ["a:b"]])
+async def test_drawcustom_leaves_malformed_icon_values_to_the_renderer(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_render: MagicMock,
+    value: object,
+) -> None:
+    """A value that cannot name an icon set is not an icon set error.
+
+    The renderer reports it as an unknown icon, like any other bad value.
+    """
+    with patch(
+        "custom_components.opendisplay.services.load_iconify_set",
+        AsyncMock(side_effect=ValueError("Invalid Iconify prefix")),
+    ):
+        await _drawcustom(
+            hass,
+            mock_config_entry,
+            [{"type": "icon", "value": value, "x": 0, "y": 0, "size": 24}],
+        )
+
+    assert mock_render.await_args.kwargs["icon_sets"] == {}
+
+
+async def test_drawcustom_draws_an_icon_from_a_loaded_set(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """End to end with the real renderer: a custom icon reaches the display."""
+    font, index = build_icon_font({"square": IconPath(0, 0, 24, 24, "M2 2h20v20H2z")})
+    with patch(
+        "custom_components.opendisplay.services.load_iconify_set",
+        AsyncMock(return_value=IconSet(font, index)),
+    ):
+        response = await _drawcustom(
+            hass,
+            mock_config_entry,
+            [{"type": "icon", "value": "shapes:square", "x": 10, "y": 10, "size": 64}],
+        )
+        # An icon the set does not have is the renderer's error, as for MDI.
+        with pytest.raises(
+            ValueError, match="'missing' not found in icon set 'shapes'"
+        ):
+            await _drawcustom(
+                hass,
+                mock_config_entry,
+                [
+                    {
+                        "type": "icon",
+                        "value": "shapes:missing",
+                        "x": 10,
+                        "y": 10,
+                        "size": 64,
+                    }
+                ],
+            )
+
+    assert response["status"] == "delivered"
+    mock_upload_device.upload_prepared_image.assert_awaited_once()
