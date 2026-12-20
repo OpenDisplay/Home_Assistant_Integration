@@ -6,7 +6,7 @@ With `drawcustom`, you can create an image in Home Assistant and send the render
 > drawcustom renders the payload with the odl-renderer library, which owns every element
 > type and shared field (`visible`, `rotation`, `mirror`, `pivot`, anchors, colors,
 > coordinates). For the full, authoritative field reference see the
-> [odl-renderer README](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.10/README.md).
+> [odl-renderer README](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.19/README.md).
 > This page documents only what the Home Assistant integration adds on top: the service
 > call, fonts, templating, and entity-backed plots.
 
@@ -16,6 +16,7 @@ With `drawcustom`, you can create an image in Home Assistant and send the render
 - [Color Support](#color-support)
 - [Font support](#font-support)
 - [Element types](#element-types)
+- [Icon sets](#icon-sets)
 - [Plot (entity-backed)](#plot-entity-backed)
 - [Template Examples](#template-examples)
 
@@ -185,7 +186,7 @@ field values, resolves entity-backed data for [plots](#plot-entity-backed), and 
 colors / applies dithering for the target display.
 
 For the **complete field reference of every element type and the shared fields**, see
-the **[odl-renderer README](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.10/README.md)**.
+the **[odl-renderer README](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.19/README.md)**.
 This integration pins the odl-renderer version in `manifest.json`; the link above points
 at the matching tag.
 <!-- Keep this version in sync with the odl-renderer pin in manifest.json. -->
@@ -202,7 +203,7 @@ at the matching tag.
 | `circle` | Circle |
 | `ellipse` | Ellipse |
 | `arc` | Arc / pie slice |
-| `icon` | Material Design Icon |
+| `icon` | Icon from Material Design Icons or another [icon set](#icon-sets) |
 | `icon_sequence` | Row of icons |
 | `dlimg` | Downloaded / embedded image |
 | `qrcode` | QR code |
@@ -213,12 +214,70 @@ at the matching tag.
 Shared fields available on **every** element include `visible` (a templated `"false"`
 or empty string hides it), `rotation` (degrees, positive = clockwise) and `mirror`
 (`h` / `v` / `hv`) with an optional `pivot`, plus
-[anchors](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.10/README.md#anchors),
+[anchors](https://github.com/OpenDisplay/odl-renderer/blob/odl-renderer-v0.5.19/README.md#anchors),
 colors and percentage coordinates — all documented in the odl-renderer README.
 
 > **Plots are different here.** odl-renderer's `plot` takes raw data points; this
 > integration instead lets you reference Home Assistant entities and a time range and
 > fetches the history for you. Those entity-backed options are documented below.
+
+## Icon sets
+
+Icons are not limited to Material Design Icons. Put the prefix of another icon set in
+front of the icon name, exactly as you would for `mdi:`:
+
+```yaml
+- type: icon
+  value: phu:eggs            # Custom Brand Icons
+  x: 20
+  y: 20
+  size: 48
+- type: icon
+  value: simple-icons:homeassistant
+  x: 90
+  y: 20
+  size: 48
+- type: icon_sequence
+  icons:
+    - mdi:home
+    - maki:cafe
+    - fa6-solid:house
+  x: 20
+  y: 90
+  size: 24
+```
+
+Nothing has to be installed or configured. The prefix is the name of the set on
+[Iconify](https://icon-sets.iconify.design/), which publishes more than 200 icon sets.
+Open a set there and the prefix is the last part of its address, for example `maki` in
+`icon-sets.iconify.design/maki/`.
+
+`phu:` is the one exception: it is the prefix the
+[Custom Brand Icons](https://github.com/elax46/custom-brand-icons) dashboard plugin uses
+in Home Assistant, and it works here under the same name. You do not need that plugin
+installed for it.
+
+**The first use of an icon set takes a few seconds longer**, because the set is
+downloaded and prepared. After that it is kept, also across restarts, and no longer
+needs an internet connection. It is stored in Home Assistant's cache folder and is not
+part of your backups.
+
+**Not every icon can be used.** Displays draw icons as a single flat shape, so only
+icons drawn as filled shapes in one colour work.
+
+| Works | Does not work |
+|---|---|
+| Filled icon sets such as Material Symbols, Font Awesome Solid, Simple Icons, Bootstrap Icons, Custom Brand Icons | Sets drawn as outlines, such as Lucide and most of Tabler |
+| Logos in one brand colour. They are drawn in the `color` you set, not the brand colour | Icons with several colours, gradients or shading, such as colour emoji |
+
+**If something goes wrong**
+
+| Message | Meaning |
+|---|---|
+| `Icon set ... could not be loaded` | The set does not exist under that prefix, or it could not be downloaded. Check the prefix on Iconify and your internet connection. Nothing is sent to the display. |
+| `Icon '...' not found in icon set '...'` | The set has no icon of that name, or that icon is one of the kinds that cannot be used. |
+
+In an `icon_sequence`, an icon that cannot be found is skipped and the others close the gap.
 
 ## Plot (entity-backed)
 Renders historical data from Home Assistant entities as a line plot. This is the one
