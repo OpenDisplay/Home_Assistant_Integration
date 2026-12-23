@@ -42,7 +42,6 @@ from opendisplay.models.config_json import config_from_json
 from opendisplay.protocol import parse_config_response, serialize_config
 
 from .ble_lock import async_get_ble_lock, ble_connection
-from .claim import async_drop_pending_claim, claim_offered
 from .const import (
     CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
@@ -52,7 +51,7 @@ from .const import (
 )
 from .coordinator import OpenDisplayCoordinator
 from .delivery import DeliveryManager
-from .keystore import EntryKeyStore
+from .keystore import EntryKeyStore, async_adopt_claim_keys
 from .repairs import (
     MigrationFailedError,
     MigrationUnavailableError,
@@ -347,6 +346,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     else:
         encryption_key = _get_encryption_key(entry)
         try:
+            if encryption_key is None:
+                await async_adopt_claim_keys(hass, entry)
             # Bound the active connect (connect + interrogate + firmware read) so a
             # wedged BLE link can't stall setup forever; a breach is treated like
             # any other connect failure below (sleepy-cache fallback / retry).
@@ -375,7 +376,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
                     firmware_update_offered = device.profile.permissions.firmware_update
-                    unclaimed = claim_offered(fw, device.security.status)
+                    security_status = device.security.status
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -427,10 +428,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 )
             async_update_needs_migration_issue(hass, entry, needs_migration)
             async_update_settings_lost_issue(hass, entry, settings_lost)
-            async_update_unclaimed_issue(hass, entry, unclaimed)
-            if encryption_key is not None:
-                # A display claimed while it was added: its key now lives in the entry.
-                await async_drop_pending_claim(hass, address, encryption_key.hex())
+            async_update_unclaimed_issue(hass, entry, security_status)
 
     # Imported here rather than at module scope because update.py imports from
     # this module — a top-level import would be circular. Sharing the formatter

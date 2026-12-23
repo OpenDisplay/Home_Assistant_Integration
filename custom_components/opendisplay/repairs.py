@@ -63,12 +63,13 @@ from opendisplay.setup.configure import (
 )
 
 from .ble_lock import ble_connection
-from .claim import ClaimSteps
+from .claim import ClaimSteps, claim_offered
 from .const import CONF_ENCRYPTION_KEY, DOMAIN, SETUP_DEADLINE_S
 from .keystore import EntryKeyStore
 
 if TYPE_CHECKING:
     from opendisplay.device.api import Device
+    from opendisplay.sec2.wire import SecStatus
 
     from . import OpenDisplayConfigEntry
 
@@ -628,11 +629,11 @@ def unclaimed_issue_id(entry: ConfigEntry) -> str:
 
 @callback
 def async_update_unclaimed_issue(
-    hass: HomeAssistant, entry: ConfigEntry, unclaimed: bool
+    hass: HomeAssistant, entry: ConfigEntry, status: SecStatus | None
 ) -> None:
-    """Raise the issue while a firmware 3.5 display is unclaimed, and remove it after."""
+    """Raise the issue while nobody owns a display that can be claimed, and remove it after."""
     issue_id = unclaimed_issue_id(entry)
-    if not unclaimed:
+    if status is None or not claim_offered(status):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     ir.async_create_issue(
@@ -643,36 +644,42 @@ def async_update_unclaimed_issue(
         severity=ir.IssueSeverity.WARNING,
         translation_key="unclaimed",
         translation_placeholders={"name": entry.title},
-        data={"entry_id": entry.entry_id},
+        data={"entry_id": entry.entry_id, "uid": status.uid.hex()},
     )
 
 
 class ClaimRepairFlow(ClaimSteps, RepairsFlow):
     """Claim an unclaimed display; its key goes into the entry, which then reloads."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, entry_id: str, uid: str) -> None:
         """Remember which entry's display to claim."""
         self._entry_id = entry_id
+        self._claim_uid = bytes.fromhex(uid)
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> RepairsFlowResult:
-        """Start the claim on the entry's display."""
+        """Offer the claim of the entry's display."""
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None or entry.unique_id is None:
             return self.async_create_entry(data={})
+        self._entry = entry
         self._claim_address, self._claim_name = entry.unique_id, entry.title
-        self._claim_store = EntryKeyStore(self.hass, entry)
-        return await self.async_step_claim()
+        return await self.async_step_claim_start()
+
+    @callback
+    def _claim_take_key(self, key: bytes, *, proven: bool) -> None:
+        """Give the key to the entry; every connection to the display uses it from now on."""
+        store = EntryKeyStore(self.hass, self._entry)
+        if proven:
+            store.promote(self._claim_name, key, uid=self._claim_uid)
+        else:
+            store.add_candidate(self._claim_name, key, "claim")
 
     async def _async_claim_finished(self) -> RepairsFlowResult:
         """Reload the entry, which now connects with the new key; the issue goes."""
         self.hass.config_entries.async_schedule_reload(self._entry_id)
         return self.async_create_entry(data={})
-
-    async def _async_claim_unsure(self) -> None:
-        """Reload, so a key the display took is tried and the issue follows the display."""
-        self.hass.config_entries.async_schedule_reload(self._entry_id)
 
 
 async def async_create_fix_flow(
@@ -686,7 +693,7 @@ async def async_create_fix_flow(
     if issue_id.startswith(_SETTINGS_LOST_PREFIX):
         return RestoreSettingsRepairFlow(entry_id)
     if issue_id.startswith(_UNCLAIMED_PREFIX):
-        return ClaimRepairFlow(entry_id)
+        return ClaimRepairFlow(entry_id, str(data["uid"]))
     if issue_id.startswith(_ESP_USB_MOVE_PREFIX):
         boards = [
             (str(board), str(label)) for board, label in json.loads(str(data["boards"]))

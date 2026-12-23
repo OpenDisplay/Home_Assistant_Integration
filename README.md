@@ -73,15 +73,16 @@ If a device has encryption enabled you are asked for its 32-character key: the
 firmware 2.x key, or on firmware 3.0 the key of a claimed display. Home Assistant
 prompts you again if the key is ever rejected.
 
-From firmware 3.5, a display takes firmware updates only from its owner, so an
-unclaimed display is offered a claim: once when you add it (you can skip it),
-and as a repair ("is not claimed", Settings → Repairs) while it stays unclaimed.
-Claiming gives the display a key that only Home Assistant holds. On a display
-with a button you hold it for about 5 seconds while Home Assistant is connected,
-type the six-digit code the display then draws, and hold the button once more to
-accept. A display without a button is put in claim mode by switching it off and
-on twice. If a claim does not complete, the display refuses drawing for up to 10
-minutes; switching it off and on ends that.
+From firmware 3.5, a display takes firmware updates only from its owner. When you
+add a display that nobody owns, Home Assistant offers to claim it. You can skip
+that; a repair ("is not claimed", Settings → Repairs) then offers it again. For a
+claim, the display draws a six-digit code, which can take a minute on a colour
+panel. You have 3 minutes from the start and three tries to type it. The display
+then has a key that only Home Assistant holds. Home Assistant keeps this key when
+you delete the display, so you can add it again without typing one. A display on
+firmware 3.4 or older is added without a claim: update its firmware first, and
+the repair then offers the claim. If a key is lost, switch the display off and on
+five times quickly: this resets it, and it can be claimed again.
 
 A display that had encryption on in 2.x keeps its key through the update to 3.0.
 On the first connection Home Assistant replaces that key with a new one the

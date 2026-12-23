@@ -1,9 +1,12 @@
 """Test the config-entry key store that keeps a display's SEC2 keys."""
 
+from pathlib import Path
+from unittest.mock import patch
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from opendisplay.sec2.errors import Sec2StorageError
-from opendisplay.sec2.keystore import MemoryKeyStore
+from opendisplay.sec2.keystore import MemoryKeyStore, PendingClaim, owner_slot
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -13,7 +16,12 @@ from custom_components.opendisplay.const import (
     CONF_KEY_CANDIDATES,
     DOMAIN,
 )
-from custom_components.opendisplay.keystore import EntryKeyStore, key_rotated_issue_id
+from custom_components.opendisplay.keystore import (
+    EntryKeyStore,
+    async_adopt_claim_keys,
+    async_claim_keys,
+    key_rotated_issue_id,
+)
 
 from . import TEST_ADDRESS, TEST_TITLE
 
@@ -180,3 +188,57 @@ def test_forget_on_a_keyless_entry_is_harmless(hass: HomeAssistant) -> None:
     EntryKeyStore(hass, entry).forget(NAME)
 
     assert entry.data == {}
+
+
+async def test_claim_keys_are_read_once_and_outside_the_event_loop(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The library asks for them in the event loop, where no file may be read."""
+    hass.config.config_dir = str(tmp_path)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    keys.promote_claim(keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW)))
+    keys.stage_claim(PendingClaim(UID, b"\x02" * 28, OTHER))
+
+    keys = await async_claim_keys(hass, TEST_ADDRESS.lower())
+
+    with patch.object(Path, "read_text", side_effect=AssertionError):
+        assert keys.has_credentials()
+        assert keys.confirmed(owner_slot(UID)) == NEW
+        assert [claim.key for claim in keys.pending_claims(UID)] == [OTHER]
+        assert keys.every_key() == [NEW, OTHER]
+
+
+async def test_a_claim_key_that_was_not_written_is_not_remembered(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The memory copy never holds more than the file."""
+    hass.config.config_dir = str(tmp_path)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    claim = PendingClaim(UID, b"\x01" * 28, NEW)
+
+    with (
+        patch("os.replace", side_effect=OSError("disk full")),
+        pytest.raises(Sec2StorageError),
+    ):
+        keys.stage_claim(claim)
+    assert keys.every_key() == []
+
+    keys.stage_claim(claim)
+    assert keys.every_key() == [NEW]
+
+
+async def test_an_entry_adopts_the_keys_of_its_claims(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The entry tries them; a second time changes nothing."""
+    hass.config.config_dir = str(tmp_path)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=TEST_ADDRESS, data={})
+    entry.add_to_hass(hass)
+    await async_adopt_claim_keys(hass, entry)
+    assert entry.data == {}
+
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW))
+    for _ in range(2):
+        await async_adopt_claim_keys(hass, entry)
+        assert entry.data == {CONF_KEY_CANDIDATES: [NEW.hex()]}

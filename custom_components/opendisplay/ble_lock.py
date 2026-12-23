@@ -52,6 +52,11 @@ def async_get_ble_lock(address: str) -> asyncio.Lock:
     return lock
 
 
+def async_ble_holder(address: str) -> str | None:
+    """Return the purpose of the operation that holds the link to ``address`` now, or None."""
+    return _HOLDERS.get(format_mac(address))
+
+
 @asynccontextmanager
 async def ble_connection(address: str, purpose: str) -> AsyncIterator[None]:
     """Hold the shared per-MAC BLE lock for the duration of a connection.

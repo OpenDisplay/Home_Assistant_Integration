@@ -168,6 +168,8 @@ def mock_opendisplay_connect(
             return connected
 
         connected.__aenter__.side_effect = _enter
+        connected.security.status = None  # firmware without claims
+        connected.security.sec2_session_open = False
         connected.profile.firmware = firmware_version
         connected.profile.needs_migration = False
         connected.profile.permissions.firmware_update = firmware_update_offered

@@ -5,17 +5,23 @@ migrated from 2.x, replaces that key with a device-generated one (SECURITY_V2 §
 stages the new key here and sends ROTATE_CONFIRM only after the key reads back, so a rotation
 cut short leaves both keys to try. The entry holds one display, so the device name the library
 passes is not needed.
+
+A claim makes a new key, maybe before the display has an entry. The library writes it to a file
+first (``ClaimKeyStore``), and the entry takes it from there.
 """
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.storage import STORAGE_DIR
 
 from opendisplay.sec2.errors import Sec2StorageError
-from opendisplay.sec2.keystore import MAX_TRY
+from opendisplay.sec2.keystore import MAX_TRY, JsonFileKeyStore
 
 from .const import CONF_DEVICE_UID, CONF_ENCRYPTION_KEY, CONF_KEY_CANDIDATES, DOMAIN
 
@@ -115,3 +121,59 @@ class EntryKeyStore:
                 CONF_DEVICE_UID: None,
             }
         )
+
+
+class ClaimKeyStore(JsonFileKeyStore):
+    """The keys of a display claimed from Home Assistant, in py-opendisplay's own key file.
+
+    The library writes a new key here before the display takes it, so a lost connection or a
+    restart at the last step does not lose it: the next connection with this store tries it.
+    The file stays when the display is removed, so that it can be added again.
+
+    The library also reads the store in the event loop, where Home Assistant allows no file
+    access. So the file is read once, by ``async_claim_keys``, and kept in memory.
+    """
+
+    def __init__(self, path: str) -> None:
+        """Use the key file at ``path``."""
+        super().__init__(path)
+        self._memory: dict[str, Any] | None = None
+        self._loaded = False
+
+    def _load(self) -> dict[str, Any] | None:
+        if not self._loaded:
+            self._memory, self._loaded = super()._load(), True
+        return copy.deepcopy(self._memory)
+
+    def _save(self, document: dict[str, Any]) -> None:
+        self._loaded = False  # after a failed write the file is read again
+        super()._save(document)
+        self._memory, self._loaded = copy.deepcopy(document), True
+
+    def every_key(self) -> list[bytes]:
+        """Return the key of every claim, also of one that was never confirmed."""
+        document = self._document()
+        keys = [record["confirmed"] for record in document["devices"].values()]
+        for claims in document.get("pending_claims", {}).values():
+            keys += [claim["key"] for claim in claims]
+        return [bytes.fromhex(key) for key in keys if key]
+
+
+async def async_claim_keys(hass: HomeAssistant, address: str) -> ClaimKeyStore:
+    """Return the claim keys of the display at ``address``.
+
+    Whoever uses them for a connection holds the display's BLE lock, so that nobody else
+    changes the file meanwhile.
+    """
+    name = f"{DOMAIN}.claim_{format_mac(address).replace(':', '')}"
+    keys = ClaimKeyStore(hass.config.path(STORAGE_DIR, name))
+    await hass.async_add_executor_job(keys.has_credentials)  # reads the file
+    return keys
+
+
+async def async_adopt_claim_keys(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Let the entry try the keys of a claim that a restart ended before it got its key."""
+    assert entry.unique_id is not None
+    store = EntryKeyStore(hass, entry)
+    for key in (await async_claim_keys(hass, entry.unique_id)).every_key():
+        store.add_candidate(entry.title, key, "claim")
