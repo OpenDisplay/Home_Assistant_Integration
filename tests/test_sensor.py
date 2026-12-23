@@ -35,7 +35,9 @@ from custom_components.opendisplay.sensor import (
 
 from . import (
     DEVICE_CONFIG,
+    OPENDISPLAY_MANUFACTURER_ID,
     TEST_ADDRESS,
+    V1_ADVERTISEMENT_DATA,
     VALID_SERVICE_INFO,
     make_service_info,
     make_sht40_device_config,
@@ -237,6 +239,35 @@ async def test_battery_sensor_defaults_to_liion_when_capacity_estimator_unset(
     # the same value as explicit LI_ION
     expected = voltage_to_percent(3700, CapacityEstimator.LI_ION)
     assert battery_state.state == str(expected)
+
+
+async def test_battery_sensors_are_unknown_without_a_reading(
+    hass: HomeAssistant,
+    mock_opendisplay_device: MagicMock,
+    setup_entry: Callable[[], Awaitable[None]],
+) -> None:
+    """A display that cannot measure its battery sends 0 mV, not an empty battery."""
+    device_config = deepcopy(DEVICE_CONFIG)
+    device_config.power = replace(device_config.power, power_mode=PowerMode.BATTERY)
+    mock_opendisplay_device.config = device_config
+    advertisement = bytearray(V1_ADVERTISEMENT_DATA)
+    advertisement[12] = 0  # low byte of the voltage
+    advertisement[13] &= ~0x01  # its high bit
+
+    await setup_entry()
+    inject_bluetooth_service_info(
+        hass,
+        make_service_info(
+            manufacturer_data={OPENDISPLAY_MANUFACTURER_ID: bytes(advertisement)}
+        ),
+    )
+    await hass.async_block_till_done()
+
+    for entity_id in (
+        "sensor.opendisplay_1234_battery",
+        "sensor.opendisplay_1234_battery_voltage",
+    ):
+        assert hass.states.get(entity_id).state == STATE_UNKNOWN
 
 
 # --- SHT40 ambient sensors -------------------------------------------------
