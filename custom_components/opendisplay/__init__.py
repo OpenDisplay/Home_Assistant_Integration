@@ -222,7 +222,7 @@ def _cache_setup_if_sleepy(
     cached = _load_cache(entry)
     if cached is None:
         return None
-    profile = SleepProfile.from_entry(entry, cached.device_config)
+    profile = SleepProfile.from_entry(entry, cached.device_config, cached.firmware)
     if not profile.is_sleepy:
         return None
     return cached
@@ -431,7 +431,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     # version, which is what makes an update appear permanently pending.
     from .update import _format_firmware_version
 
-    profile = SleepProfile.from_entry(entry, device_config)
+    profile = SleepProfile.from_entry(entry, device_config, fw)
     coordinator = OpenDisplayCoordinator(hass, address, device_config.binary_inputs)
 
     manufacturer = device_config.manufacturer

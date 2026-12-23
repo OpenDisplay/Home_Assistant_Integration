@@ -21,7 +21,7 @@ from custom_components.opendisplay.sleep import (
     SleepProfile,
 )
 
-from . import make_sleepy_device_config
+from . import make_sleepy_device_config, make_solar_device_config
 
 
 def _profile(**overrides):
@@ -45,6 +45,15 @@ def test_deep_sleep_enabled_requires_battery_and_interval():
     assert not _profile(power_mode=2, deep_sleep_time_seconds=300).deep_sleep_enabled
     # Battery but no interval → not a deep-sleeper.
     assert not _profile(power_mode=1, deep_sleep_time_seconds=0).deep_sleep_enabled
+
+
+def test_deep_sleep_enabled_on_solar_power():
+    """A display with a solar cell sleeps like one on battery, if its firmware does."""
+    assert _profile(power_mode=3).is_sleepy
+    assert not _profile(power_mode=3, deep_sleep_time_seconds=0).is_sleepy
+    assert not _profile(power_mode=3, solar_sleeps=False).is_sleepy
+    # The firmware makes no difference on battery.
+    assert _profile(power_mode=1, solar_sleeps=False).is_sleepy
 
 
 def test_sleep_mode_auto_follows_device():
@@ -161,6 +170,27 @@ async def test_from_entry_reads_the_device_power_config(
     assert profile.is_sleepy is True
     assert profile.wake_window_s == power.sleep_timeout_ms / 1000.0
     assert profile.deep_sleep_enabled is True
+
+
+@pytest.mark.parametrize("device_config", [make_solar_device_config()])
+@pytest.mark.parametrize(
+    ("firmware_version", "sleepy"),
+    [
+        ({"major": 2, "minor": 26, "patch": 0, "sha": ""}, False),
+        ({"major": 3, "minor": 4, "patch": 1, "sha": ""}, False),
+        ({"major": 3, "minor": 5, "patch": 0, "sha": ""}, True),
+        ({"major": 4, "minor": 0, "patch": 0, "sha": ""}, True),
+    ],
+)
+async def test_from_entry_asks_the_firmware_about_solar_power(
+    mock_config_entry: MockConfigEntry,
+    setup_entry: Callable[[], Awaitable[None]],
+    sleepy: bool,
+) -> None:
+    """A solar display with older firmware is always awake, so it is no sleeper."""
+    await setup_entry()
+
+    assert mock_config_entry.runtime_data.sleep_profile.is_sleepy is sleepy
 
 
 @pytest.mark.parametrize(
