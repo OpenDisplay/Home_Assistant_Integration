@@ -168,8 +168,8 @@ class ClaimSteps(FlowHandler):
         """Hand the typed code to the claim, and show what comes of it."""
         if user_input is not None and self._claim_code is not None:
             code, self._claim_code = self._claim_code, None
-            if not code.done():
-                self._claim_turn.clear()
+            self._claim_turn.clear()
+            if not code.done():  # else the countdown has just ended the claim
                 code.set_result(user_input[CONF_CODE].strip())
         await self._claim_turn.wait()
 

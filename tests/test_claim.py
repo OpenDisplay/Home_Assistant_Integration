@@ -73,6 +73,9 @@ class _World:
         self.remaining = 170.4
         self.flows: list[Any] = []
         self.links = 0
+        self.closing = False
+        self.may_close = asyncio.Event()  # closing the link takes this long
+        self.may_close.set()
 
         device = connect.return_value
         self._open = device.__aenter__.side_effect
@@ -119,6 +122,8 @@ class _World:
         return device
 
     async def _exit(self, *_args: Any) -> None:
+        self.closing = True
+        await self.may_close.wait()
         self.links -= 1
 
     async def _claim(self, *, selected_at: float) -> Any:
@@ -396,6 +401,26 @@ async def test_the_countdown_ends_a_claim_that_nobody_finishes(
     assert result["step_id"] == "claim_start"
     assert result["errors"] == {"base": "claim_timeout"}
     assert world.key is None
+
+
+async def test_a_code_typed_just_after_the_countdown_does_not_count(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """The link is still being closed: the dialog waits for the end and says it is over."""
+    result = await _discover(hass)
+    world.remaining, world.closing = 0.01, False
+    world.may_close.clear()
+    result = await _claim(hass, result)
+    await _until(lambda: world.closing)
+
+    late = hass.async_create_task(_step(hass, result, {"code": CODE}))
+    await asyncio.sleep(0.01)
+    world.may_close.set()
+    result = await late
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "claim_start"
+    assert result["errors"] == {"base": "claim_timeout"}
 
 
 @pytest.mark.parametrize("in_range", [True, False])
