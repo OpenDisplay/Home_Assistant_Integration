@@ -81,8 +81,10 @@ panel. You have 3 minutes from the start and three tries to type it. The display
 then has a key that only Home Assistant holds. Home Assistant keeps this key when
 you delete the display, so you can add it again without typing one. A display on
 firmware 3.4 or older is added without a claim: update its firmware first, and
-the repair then offers the claim. If a key is lost, switch the display off and on
-five times quickly: this resets it, and it can be claimed again.
+the repair then offers the claim. If a key is lost, reset the display: switch it
+off and on five times, and leave it on for about 5 seconds each time. This also
+erases its settings and pictures, so it has to be set up again on the OpenDisplay
+website.
 
 A display that had encryption on in 2.x keeps its key through the update to 3.0.
 On the first connection Home Assistant replaces that key with a new one the

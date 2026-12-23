@@ -9,7 +9,7 @@
             "not_supported": "Device not supported",
             "reauth_successful": "Re-authentication was successful",
             "unknown": "Unexpected error",
-            "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, reset the display: switch it off and on five times quickly.",
+            "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, you can reset the display: switch it off and on five times, and leave it on for about 5 seconds each time. This also erases its settings and pictures, so you have to set it up again on the OpenDisplay website.",
             "claim_update_first": "The firmware of {name} is too old for a claim. Update it to 3.5 or newer first.",
             "claim_impossible": "{name} cannot be claimed with a code. It may be locked, not set up yet, or without a working screen. Check it on the OpenDisplay website."
         },
@@ -721,7 +721,7 @@
                     "claim_failed": "The claim did not work: {detail}. Submit starts again."
                 },
                 "abort": {
-                    "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, reset the display: switch it off and on five times quickly.",
+                    "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, you can reset the display: switch it off and on five times, and leave it on for about 5 seconds each time. This also erases its settings and pictures, so you have to set it up again on the OpenDisplay website.",
                     "claim_update_first": "The firmware of {name} is too old for a claim. Update it to 3.5 or newer first.",
                     "claim_impossible": "{name} cannot be claimed with a code. It may be locked, not set up yet, or without a working screen. Check it on the OpenDisplay website."
                 }
