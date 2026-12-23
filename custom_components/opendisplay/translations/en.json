@@ -204,6 +204,9 @@
         "github_rate_limited": {
             "message": "GitHub's API rate limit has been reached ({limit} requests per hour), so the firmware release could not be fetched. It resets at {reset}. Adding a GitHub token in the options of any OpenDisplay device raises the limit."
         },
+        "icon_set_unavailable": {
+            "message": "Icon set `{icon_set}` could not be loaded: {reason}"
+        },
         "invalid_device_id": {
             "message": "Device `{device_id}` is not a valid OpenDisplay device."
         },

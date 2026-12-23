@@ -36,7 +36,7 @@ from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.network import get_url
 from homeassistant.helpers.selector import MediaSelector, MediaSelectorConfig
-from odl_renderer import generate_image
+from odl_renderer import IconSet, IconSetLoadError, generate_image, load_iconify_set
 from PIL import Image as PILImage, ImageOps
 import voluptuous as vol
 
@@ -96,6 +96,13 @@ ATTR_DRIVE_MODE = "drive_mode"
 ATTR_RECORD_TYPE = "record_type"
 ATTR_CONTENT = "content"
 ATTR_MIME_TYPE = "mime_type"
+
+# Icon sets that Home Assistant users know under a different prefix than the
+# one Iconify publishes them under. "phu" is what the Custom Brand Icons
+# frontend plugin registers, so "phu:eggs" works here as it does on a dashboard.
+ICON_SET_ALIASES = {"phu": "cbi"}
+# Built into the renderer; never downloaded.
+BUILTIN_ICON_SET = "mdi"
 
 # Maximum NDEF record body the firmware accepts (matches the library's
 # client-side ValueError threshold); enforced here too so an oversized
@@ -1052,12 +1059,16 @@ async def _async_drawcustom(call: ServiceCall) -> ServiceResponse:
             translation_key="no_targets_specified",
         )
 
+    # The same for every target, so loaded once. A set that cannot be loaded
+    # fails the whole call rather than drawing a frame with icons missing.
+    icon_sets = await _async_load_icon_sets(hass, call.data["payload"])
+
     errors: list[str] = []
     receipts: list[DeliveryReceipt] = []
     results: dict[str, Any] = {}
     for device_id in unique_ids:
         try:
-            receipt = await _drawcustom_for_device(hass, device_id, call)
+            receipt = await _drawcustom_for_device(hass, device_id, call, icon_sets)
         except (HomeAssistantError, ServiceValidationError) as err:
             errors.append(f"{device_id}: {err}")
         else:
@@ -1100,8 +1111,65 @@ def _font_search_dirs(hass: HomeAssistant) -> list[str]:
     return [p for p in candidates if os.path.isdir(p)]
 
 
+def _icon_set_prefixes(payload: list[Any]) -> list[str]:
+    """Return the icon set prefixes a payload uses, other than the built-in one.
+
+    `phu:eggs` names the set `phu`. A value without a prefix is a Material
+    Design Icon and needs nothing loaded.
+    """
+    values: list[Any] = []
+    for element in payload:
+        if not isinstance(element, dict):
+            continue
+        if element.get("type") == "icon":
+            values.append(element.get("value"))
+        elif element.get("type") == "icon_sequence":
+            icons = element.get("icons")
+            values.extend(icons if isinstance(icons, list) else [])
+    prefixes = {
+        value.partition(":")[0]
+        for value in values
+        if isinstance(value, str) and ":" in value
+    }
+    return sorted(prefixes - {"", BUILTIN_ICON_SET})
+
+
+async def _async_load_icon_sets(
+    hass: HomeAssistant, payload: list[Any]
+) -> dict[str, IconSet]:
+    """Load the icon sets a payload names, keyed by the prefix it uses for them.
+
+    The first use of a set downloads it from Iconify and converts it, which
+    takes a few seconds. After that it comes from memory, and after a restart
+    from Home Assistant's cache directory, which is shared with every other
+    integration that renders with odl-renderer and is left out of backups.
+    """
+    icon_sets: dict[str, IconSet] = {}
+    for prefix in _icon_set_prefixes(payload):
+        try:
+            icon_sets[prefix] = await load_iconify_set(
+                ICON_SET_ALIASES.get(prefix, prefix),
+                hass.config.cache_path("odl_renderer", "icon_sets"),
+                async_get_clientsession(hass),
+            )
+        except ValueError:
+            # Not a name an icon set can have. Left to the renderer, which
+            # reports the icon as unknown like any other bad value.
+            continue
+        except (IconSetLoadError, ImportError) as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="icon_set_unavailable",
+                translation_placeholders={"icon_set": prefix, "reason": str(err)},
+            ) from err
+    return icon_sets
+
+
 async def _drawcustom_for_device(
-    hass: HomeAssistant, device_id: str, call: ServiceCall
+    hass: HomeAssistant,
+    device_id: str,
+    call: ServiceCall,
+    icon_sets: dict[str, IconSet],
 ) -> DeliveryReceipt:
     entry = _get_entry_for_device_id(hass, device_id)
     drive_mode = resolve_drive_mode(entry.runtime_data, call.data.get(ATTR_DRIVE_MODE))
@@ -1137,6 +1205,7 @@ async def _drawcustom_for_device(
         session=async_get_clientsession(hass),
         data_provider=HADataProvider(hass),
         font_dirs=await hass.async_add_executor_job(_font_search_dirs, hass),
+        icon_sets=icon_sets,
     )
 
     if call.data["dry-run"]:

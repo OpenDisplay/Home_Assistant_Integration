@@ -10,7 +10,7 @@ requires-python = ">=3.14.2"
 # Assistant itself, which the test dependency groups pin transitively.
 dependencies = [
     "py-opendisplay[silabs-ota,usb]==8.16.0",
-    "odl-renderer==0.5.18",
+    "odl-renderer[icons]==0.5.19",
 ]
 
 [dependency-groups]
@@ -61,9 +61,6 @@ package = false
 # The two legs pin conflicting homeassistant versions; declaring them as
 # mutually exclusive lets `uv lock` resolve both into a single uv.lock.
 conflicts = [[{ group = "dev" }, { group = "min-ha" }]]
-
-# TEMPORARY, until py-opendisplay#337 is released: test against its branch. Before merge,
-# drop this table and set the version above and in manifest.json to that release.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
