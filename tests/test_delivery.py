@@ -21,6 +21,7 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     DriveModeImage,
+    OpenDisplayDevice,
     RefreshMode,
     Sec2KeyRequiredError,
 )
@@ -36,6 +37,7 @@ from custom_components.opendisplay import delivery as delivery_mod
 from custom_components.opendisplay.binary_sensor import OpenDisplayUpdatePendingSensor
 from custom_components.opendisplay.ble_lock import async_get_ble_lock, ble_connection
 from custom_components.opendisplay.const import (
+    CONF_CACHED_STATE,
     CONF_ENCRYPTION_KEY,
     EVENT_CONTENT_DELIVERED,
     EVENT_CONTENT_EXPIRED,
@@ -43,6 +45,7 @@ from custom_components.opendisplay.const import (
 from custom_components.opendisplay.delivery import DeliveryManager
 
 from . import (
+    LANDING_URL,
     TEST_ADDRESS as ADDRESS,
     connection_fails,
     connects_to,
@@ -480,6 +483,29 @@ async def test_drain_config_resync_updates_runtime_and_cache(
     assert manager._pending_config_resync is False
     assert entry.runtime_data.firmware == {"major": 1, "minor": 2, "sha": "abc"}
     cache.assert_called_once()
+
+
+async def test_a_resync_over_wifi_keeps_the_cached_landing_url(
+    entry: MockConfigEntry, manager: DeliveryManager
+) -> None:
+    """Over Wi-Fi the library knows neither the name nor the MAC the URL is built from."""
+    config = entry.runtime_data.device_config
+    device = _uploading_device()
+    device.read_firmware_version = AsyncMock(
+        return_value={"major": 1, "minor": 2, "sha": "abc"}
+    )
+    device.is_flex = False
+    device.landing_url = OpenDisplayDevice(host="192.0.2.10", config=config).landing_url
+    device.config = config
+
+    with connects_to(device):
+        manager.request_config_resync()
+        await manager._deliver()
+
+    assert manager._pending_config_resync is False
+    cached = entry.data[CONF_CACHED_STATE]
+    assert cached["firmware"] == {"major": 1, "minor": 2, "sha": "abc"}
+    assert cached["landing_url"] == LANDING_URL
 
 
 @pytest.mark.parametrize("changed", [True, False])
