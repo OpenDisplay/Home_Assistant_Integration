@@ -1,8 +1,10 @@
 """Tests for the pure SleepProfile logic."""
 
 from collections.abc import Awaitable, Callable
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -21,7 +23,7 @@ from custom_components.opendisplay.sleep import (
     SleepProfile,
 )
 
-from . import make_sleepy_device_config, make_solar_device_config
+from . import connects_to, make_sleepy_device_config, make_solar_device_config
 
 
 def _profile(**overrides):
@@ -191,6 +193,45 @@ async def test_from_entry_asks_the_firmware_about_solar_power(
     await setup_entry()
 
     assert mock_config_entry.runtime_data.sleep_profile.is_sleepy is sleepy
+
+
+@pytest.mark.parametrize(
+    "firmware_version", [{"major": 3, "minor": 5, "patch": 0, "sha": ""}]
+)
+@pytest.mark.parametrize(
+    ("device_config", "minor", "reloads"),
+    [
+        (make_solar_device_config(), 4, 1),
+        (make_solar_device_config(), 6, 0),
+        (make_sleepy_device_config(), 4, 0),
+    ],
+)
+async def test_a_resync_reloads_when_the_firmware_it_finds_sleeps_differently(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    setup_entry: Callable[[], Awaitable[None]],
+    minor: int,
+    reloads: int,
+) -> None:
+    """The config is the same, but older firmware stays awake on solar power."""
+    await setup_entry()
+    runtime = mock_config_entry.runtime_data
+    assert runtime.sleep_profile.is_sleepy is True
+    device = MagicMock(is_flex=False, config=runtime.device_config)
+    device.landing_url.return_value = "http://landing"
+    device.read_firmware_version = AsyncMock(
+        return_value={"major": 3, "minor": minor, "patch": 0, "sha": ""}
+    )
+
+    with (
+        connects_to(device),
+        patch.object(hass.config_entries, "async_schedule_reload") as reload,
+    ):
+        runtime.delivery.request_config_resync()
+        await runtime.delivery._deliver()
+
+    assert runtime.firmware["minor"] == minor
+    assert reload.call_count == reloads
 
 
 @pytest.mark.parametrize(
