@@ -12,11 +12,11 @@ configuration into the three facts the rest of the integration needs:
   device almost certainly back asleep right now?
 
 The predicate for "sleepy" mirrors the firmware's own deep-sleep entry
-condition (``power_mode == BATTERY and deep_sleep_time_seconds > 0``, see
-``Firmware/src/main.cpp``) so the integration and the device can never disagree,
-with an options override for edge cases. All computation here is pure and
-side-effect free; the values are consumed by ``__init__``, ``services`` and the
-delivery manager.
+condition (battery power, or solar power on an ESP32 with ``SOLAR_SLEEP_FIRMWARE``,
+and ``deep_sleep_time_seconds > 0``) so the integration and the device can never
+disagree, with an options override for edge cases. All computation here is pure
+and side-effect free; the values are consumed by ``__init__``, ``services`` and
+the delivery manager.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import time
 from typing import TYPE_CHECKING
 
-from opendisplay.models.enums import PowerMode
+from opendisplay.models.enums import ICType, PowerMode
 
 from .const import (
     CONF_MISSED_CYCLES,
@@ -42,9 +42,14 @@ from .const import (
 
 if TYPE_CHECKING:
     from opendisplay import GlobalConfig
+    from opendisplay.models import FirmwareVersion
 
     from . import OpenDisplayConfigEntry
 
+# From this release (major, minor) on an ESP32 display on solar power sleeps like
+# one on battery. With an older one, and on other boards, it is always awake.
+SOLAR_SLEEP_FIRMWARE = (3, 6)
+SOLAR_SLEEP_IC_TYPES = {ICType.ESP32_S3, ICType.ESP32_C3, ICType.ESP32_C6}
 # Firmware default post-wake advertising window when sleep_timeout_ms is 0
 # (Firmware/src/main.cpp:94-96). Expressed in milliseconds to match the config.
 DEFAULT_WAKE_WINDOW_MS = 10_000
@@ -120,10 +125,12 @@ class SleepProfile:
         missed_cycles: int,
         queue_timeout_hours: int,
         probe_before_queue: bool = DEFAULT_PROBE_BEFORE_QUEUE,
+        solar_sleeps: bool = True,
     ) -> SleepProfile:
         """Build a profile from primitive values (pure; unit-testable)."""
-        deep_sleep_enabled = (
-            power_mode == PowerMode.BATTERY and deep_sleep_time_seconds > 0
+        deep_sleep_enabled = deep_sleep_time_seconds > 0 and (
+            power_mode == PowerMode.BATTERY
+            or (power_mode == PowerMode.SOLAR and solar_sleeps)
         )
         if sleep_mode == SLEEP_MODE_ON:
             is_sleepy = True
@@ -143,9 +150,12 @@ class SleepProfile:
 
     @classmethod
     def from_entry(
-        cls, entry: OpenDisplayConfigEntry, config: GlobalConfig
+        cls,
+        entry: OpenDisplayConfigEntry,
+        config: GlobalConfig,
+        firmware: FirmwareVersion,
     ) -> SleepProfile:
-        """Build a profile from a config entry's options and device config."""
+        """Build a profile from a config entry's options, device config and firmware."""
         options = entry.options
         power = config.power
         return cls.create(
@@ -160,4 +170,6 @@ class SleepProfile:
             probe_before_queue=options.get(
                 CONF_PROBE_BEFORE_QUEUE, DEFAULT_PROBE_BEFORE_QUEUE
             ),
+            solar_sleeps=config.system.ic_type in SOLAR_SLEEP_IC_TYPES
+            and (firmware["major"], firmware["minor"]) >= SOLAR_SLEEP_FIRMWARE,
         )
