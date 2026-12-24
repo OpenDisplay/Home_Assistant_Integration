@@ -415,12 +415,18 @@ class DeliveryManager:
     async def _drain_resync(self, device: Device) -> None:
         """Re-read firmware/config over the open link and refresh the cache."""
         # Local import avoids an import cycle (__init__ imports this module).
-        from . import _write_cache
+        from . import _load_cache, _write_cache
 
         legacy = device.legacy
         fw = await legacy.read_firmware_version()
         is_flex = legacy.is_flex
-        landing_url = legacy.landing_url()
+        try:
+            landing_url = legacy.landing_url()
+        except ValueError:
+            # It is built from the display's Bluetooth name or address, and a
+            # Wi-Fi connection knows neither: keep the cached one.
+            cached = _load_cache(self._entry)
+            landing_url = cached.landing_url if cached is not None else None
         device_config = legacy.config
         if device_config is None:
             return
