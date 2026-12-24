@@ -228,6 +228,24 @@ async def test_a_claim_key_that_was_not_written_is_not_remembered(
     assert keys.every_key() == [NEW]
 
 
+async def test_a_claim_key_stays_known_if_its_confirmation_is_not_written(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    """The display has the key by now. The file is not read again in the event loop."""
+    hass.config.config_dir = str(tmp_path)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    claim = keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW))
+
+    with (
+        patch("os.replace", side_effect=OSError("disk full")),
+        pytest.raises(Sec2StorageError),
+    ):
+        keys.promote_claim(claim)
+
+    with patch.object(Path, "read_text", side_effect=AssertionError):
+        assert keys.every_key() == [NEW]
+
+
 async def test_two_displays_can_be_claimed_at_the_same_time(
     hass: HomeAssistant, tmp_path: Path
 ) -> None:

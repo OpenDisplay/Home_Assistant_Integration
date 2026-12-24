@@ -24,8 +24,8 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from opendisplay import BLEConnectionError, BLETimeoutError, Sec2KeyRequiredError
 from opendisplay.models import FirmwareVersion
-from opendisplay.sec2.claim import InvalidClaimCode, OwnershipUnconfirmed
-from opendisplay.sec2.errors import Sec2Error
+from opendisplay.sec2.claim import ClaimFlow, InvalidClaimCode, OwnershipUnconfirmed
+from opendisplay.sec2.errors import Sec2Error, Sec2StorageError
 from opendisplay.sec2.keystore import PendingClaim, owner_slot
 from opendisplay.sec2.wire import Eligibility, SecState, SecStatus
 import pytest
@@ -180,12 +180,12 @@ class _World:
             async def submit(self, code: str) -> bool:
                 if not re.fullmatch(r"[0-9]{3} ?[0-9]{3}", code):
                     raise InvalidClaimCode("Enter six digits")
+                self.attempts += 1
                 if world.code_error is not None:
                     raise world.code_error
-                self.attempts += 1
                 if code.replace(" ", "") != CODE:
                     if self.attempts == 3:
-                        raise Sec2Error("No attempts left. Wait 0s")
+                        ClaimFlow._mismatch(self, bytes(3))  # the library's own error
                     return False
                 claim = store.stage_claim(PendingClaim(UID, b"\xff" * 28, KEY))
                 world.key = KEY
@@ -422,6 +422,22 @@ async def test_three_wrong_codes_end_the_claim(
     assert result["errors"] == {}
     result = await _step(hass, result, {"code": CODE})
     assert result["data"] == ENTRY_DATA
+
+
+async def test_another_error_at_the_third_code_is_not_a_wrong_code(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """The user sees the real reason, for example that the key cannot be saved."""
+    result = await _claim(hass)
+    for _ in range(2):
+        result = await _step(hass, result, {"code": WRONG})
+    world.code_error = Sec2StorageError("disk full")
+
+    result = await _step(hass, result, {"code": CODE})
+
+    assert result["step_id"] == "claim_start"
+    assert result["errors"] == {"base": "claim_failed"}
+    assert result["description_placeholders"]["detail"] == "disk full"
 
 
 @pytest.mark.parametrize(
@@ -701,10 +717,14 @@ async def test_a_reopened_dialog_shows_the_claim_as_it_is(
     assert len(world.flows) == 1
 
 
+@pytest.mark.parametrize("claim", [True, False])
 async def test_two_dialogs_do_not_claim_the_same_display(
-    hass: HomeAssistant, world: _World
+    hass: HomeAssistant, world: _World, claim: bool
 ) -> None:
-    """The second one is told about the first, which goes on undisturbed."""
+    """The second one is told about the first, which goes on undisturbed.
+
+    Also if it wants no claim: adding the display would end the claim of the first.
+    """
     first = await _discover(hass)
     with patch(
         "custom_components.opendisplay.config_flow.async_discovered_service_info",
@@ -716,7 +736,7 @@ async def test_two_dialogs_do_not_claim_the_same_display(
     second = await _step(hass, second, {CONF_ADDRESS: TEST_ADDRESS})
     first = await _claim(hass, first)
 
-    second = await _claim(hass, second)
+    second = await _step(hass, second, {"claim": claim})
     assert second["step_id"] == "claim_start"
     assert second["errors"] == {"base": "claim_running"}
     third = await _step(hass, third, {CONF_ADDRESS: TEST_ADDRESS})
@@ -728,10 +748,14 @@ async def test_two_dialogs_do_not_claim_the_same_display(
     assert len(world.flows) == 1
 
 
+@pytest.mark.parametrize("meanwhile", [False, True])
 async def test_a_display_found_over_wifi_is_not_added_during_its_claim(
-    hass: HomeAssistant, world: _World
+    hass: HomeAssistant, world: _World, meanwhile: bool
 ) -> None:
-    """Adding it would end the claim in the other dialog."""
+    """Adding it would end the claim in the other dialog.
+
+    Also if that claim starts while this dialog is still looking for the display.
+    """
     wifi = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=ZEROCONF_INFO
     )
@@ -742,11 +766,18 @@ async def test_a_display_found_over_wifi_is_not_added_during_its_claim(
         first = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
-    first = await _claim(hass, await _step(hass, first, {CONF_ADDRESS: TEST_ADDRESS}))
+    first = await _step(hass, first, {CONF_ADDRESS: TEST_ADDRESS})
 
+    async def claim(*_args: Any) -> None:
+        nonlocal first
+        first = await _claim(hass, first)
+
+    if not meanwhile:
+        await claim()
     with patch(
         "custom_components.opendisplay.config_flow.OpenDisplayConfigFlow"
-        "._async_test_connection_tcp"
+        "._async_test_connection_tcp",
+        side_effect=claim if meanwhile else None,
     ):
         wifi = await _step(hass, wifi, {})
     assert wifi["step_id"] == "zeroconf_confirm"
@@ -808,6 +839,27 @@ async def test_a_deleted_display_is_added_again_with_its_key(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == ENTRY_DATA
+
+
+@pytest.mark.parametrize("owned", [False, True])
+async def test_a_display_is_added_although_its_key_file_is_unreadable(
+    hass: HomeAssistant, world: _World, owned: bool
+) -> None:
+    """An open display needs no key, and the user may know the key of another one."""
+    keys = await _keep(hass, 1)
+    keys.path.write_text("{")
+    world.key = OTHER_KEY if owned else None
+
+    result = await _discover(hass)
+
+    if owned:
+        assert result["step_id"] == "encryption_key"
+        result = await _step(hass, result, {"encryption_key": OTHER_KEY.hex()})
+    else:
+        assert result["step_id"] == "claim_start"
+        result = await _step(hass, result, {"claim": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert keys.path.read_text() == "{"  # maybe somebody can still repair it
 
 
 async def test_a_failed_attempt_leaves_no_key_behind(

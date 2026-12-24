@@ -45,6 +45,7 @@ from opendisplay import (
     connect,
     parse_advertisement,
 )
+from opendisplay.sec2.errors import Sec2StorageError
 from opendisplay.sec2.keystore import owner_slot
 
 from .ble_lock import ble_connection
@@ -221,8 +222,11 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
             ):
                 keys = None
                 if encryption_key is None:
-                    keys = await async_claim_keys(self.hass, address)
-                    encryption_key = keys.login_key()
+                    try:
+                        keys = await async_claim_keys(self.hass, address)
+                        encryption_key = keys.login_key()
+                    except Sec2StorageError as err:  # it may open without them
+                        _LOGGER.warning("%s: %s", address, err)
                 async with connect(
                     address=address,
                     ble_device=ble_device,
@@ -341,6 +345,8 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
                 _LOGGER.exception("Unexpected error probing WiFi device")
                 errors["base"] = "unknown"
             else:
+                if claim_running(self.unique_id):  # it has started meanwhile
+                    return await self.async_step_zeroconf_confirm(user_input)
                 self._entry_data |= {
                     CONF_HOST: self._zeroconf_host,
                     CONF_PORT: self._zeroconf_port,
@@ -470,6 +476,9 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Claim the display before adding it, or add it as it is; a repair then offers the claim."""
         if user_input is not None and not user_input[CONF_CLAIM]:
+            if claim_running(self._claim_address):
+                self._claim_error = "claim_running"  # adding it would end that claim
+                return await super().async_step_claim_start()
             return self.async_create_entry(
                 title=self._claim_name, data=self._entry_data
             )

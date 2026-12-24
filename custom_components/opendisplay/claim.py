@@ -215,9 +215,11 @@ class ClaimSteps(FlowHandler):
                 error = "claim_timeout" if time_up else "claim_lost"
         except OpenDisplayError as err:
             _LOGGER.warning("%s: claim ended: %s", self._claim_address, err)
-            used_up = self._claim_flow and self._claim_flow.attempts >= _TRIES
-            error = "claim_no_tries" if used_up else "claim_failed"
             self._claim_detail = str(err)
+            # The library has no error class for the third wrong code, and a right third
+            # code can fail too, for example when the key cannot be saved.
+            used_up = self._claim_detail.startswith("No attempts left")
+            error = "claim_no_tries" if used_up else "claim_failed"
         except Exception:
             _LOGGER.exception("%s: unexpected error in a claim", self._claim_address)
         finally:

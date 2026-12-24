@@ -150,8 +150,7 @@ class ClaimKeyStore(JsonFileKeyStore):
         return copy.deepcopy(self._memory)
 
     def _save(self, document: dict[str, Any]) -> None:
-        self._loaded = False  # after a failed write the file is read again
-        super()._save(document)
+        super()._save(document)  # if this fails, the keys from before stay in memory
         self._memory, self._loaded = copy.deepcopy(document), True
 
     def every_key(self) -> list[bytes]:
