@@ -75,16 +75,16 @@ prompts you again if the key is ever rejected.
 
 From firmware 3.5, a display takes firmware updates only from its owner. When you
 add a display that nobody owns, Home Assistant offers to claim it. You can skip
-that; a repair ("is not claimed", Settings → Repairs) then offers it again. For a
-claim, the display draws a six-digit code, which can take a minute on a colour
-panel. You have 3 minutes from the start and three tries to type it. The display
-then has a key that only Home Assistant holds. Home Assistant keeps this key when
-you delete the display, so you can add it again without typing one. A display on
-firmware 3.4 or older is added without a claim: update its firmware first, and
-the repair then offers the claim. If a key is lost, reset the display: switch it
-off and on five times, and leave it on for about 5 seconds each time. This also
-erases its settings and pictures, so it has to be set up again on the OpenDisplay
-website.
+that; a repair ("is not claimed", Settings → Repairs) then offers it again. A
+claim runs over Bluetooth, also for a display on WiFi. The display draws a
+six-digit code, which can take a minute on a colour panel. You have 3 minutes
+from the start and three tries to type it. The display then has a key that only
+Home Assistant holds. Home Assistant keeps this key when you delete the display,
+so you can add it again without typing one. A display on firmware 3.4 or older is
+added without a claim: update its firmware first, and the repair then offers the
+claim. If a key is lost, reset the display: switch it off and on five times, and
+leave it on for about 5 seconds each time. This also erases its settings and
+pictures, so it has to be set up again on the OpenDisplay website.
 
 A display that had encryption on in 2.x keeps its key through the update to 3.0.
 On the first connection Home Assistant replaces that key with a new one the

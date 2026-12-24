@@ -39,16 +39,27 @@ from pytest_homeassistant.typing import ClientSessionGenerator
 from custom_components.opendisplay.ble_lock import async_ble_holder, ble_connection
 from custom_components.opendisplay.claim import claim_offered
 from custom_components.opendisplay.const import (
+    CONF_CACHED_STATE,
     CONF_DEVICE_UID,
     CONF_ENCRYPTION_KEY,
+    CONF_HOST,
     CONF_KEY_CANDIDATES,
+    CONF_PORT,
+    CONF_TLS,
     DOMAIN,
 )
 from custom_components.opendisplay.diagnostics import async_get_config_entry_diagnostics
 from custom_components.opendisplay.keystore import ClaimKeyStore, async_claim_keys
 from custom_components.opendisplay.repairs import unclaimed_issue_id
 
-from . import TEST_ADDRESS, TEST_NAME, VALID_SERVICE_INFO
+from . import (
+    TEST_ADDRESS,
+    TEST_NAME,
+    VALID_SERVICE_INFO,
+    ZEROCONF_INFO,
+    make_cached_state,
+    make_sleepy_device_config,
+)
 
 KEY = bytes.fromhex("5a" * 16)
 OTHER_KEY = bytes.fromhex("a5" * 16)
@@ -321,6 +332,39 @@ async def test_a_display_is_claimed_while_it_is_added(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == ENTRY_DATA
     assert _let_go(world)
+
+
+@pytest.mark.parametrize("claim", [True, False])
+@pytest.mark.parametrize("in_range", [True, False])
+async def test_a_display_found_over_wifi_is_offered_a_claim_too(
+    hass: HomeAssistant, world: _World, in_range: bool, claim: bool
+) -> None:
+    """The claim itself needs Bluetooth: out of its range, the display is added as before."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=ZEROCONF_INFO
+    )
+    with (
+        patch(
+            "custom_components.opendisplay.config_flow.OpenDisplayConfigFlow"
+            "._async_test_connection_tcp"
+        ),
+        patch(
+            "custom_components.opendisplay.config_flow.async_ble_device_from_address",
+            return_value=MagicMock() if in_range else None,
+        ),
+    ):
+        result = await _step(hass, result, {})
+    key = {}
+    if in_range:
+        assert result["step_id"] == "claim_start"
+        result = await _step(hass, result, {"claim": claim})
+        if claim:
+            result = await _step(hass, result, {"code": CODE})
+            key = ENTRY_DATA
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    lan = {CONF_HOST: "192.168.1.50", CONF_PORT: 1234, CONF_TLS: False}
+    assert result["data"] == {**lan, **key}
 
 
 async def test_the_claim_works_through_a_bluetooth_proxy(
@@ -684,6 +728,34 @@ async def test_two_dialogs_do_not_claim_the_same_display(
     assert len(world.flows) == 1
 
 
+async def test_a_display_found_over_wifi_is_not_added_during_its_claim(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """Adding it would end the claim in the other dialog."""
+    wifi = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data=ZEROCONF_INFO
+    )
+    with patch(
+        "custom_components.opendisplay.config_flow.async_discovered_service_info",
+        return_value=[VALID_SERVICE_INFO],
+    ):
+        first = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+    first = await _claim(hass, await _step(hass, first, {CONF_ADDRESS: TEST_ADDRESS}))
+
+    with patch(
+        "custom_components.opendisplay.config_flow.OpenDisplayConfigFlow"
+        "._async_test_connection_tcp"
+    ):
+        wifi = await _step(hass, wifi, {})
+    assert wifi["step_id"] == "zeroconf_confirm"
+    assert wifi["errors"] == {"base": "claim_running"}
+
+    first = await _step(hass, first, {"code": CODE})
+    assert first["data"] == ENTRY_DATA
+
+
 async def test_a_claim_does_not_wait_for_a_busy_link(
     hass: HomeAssistant, world: _World
 ) -> None:
@@ -908,6 +980,49 @@ async def test_an_unconfirmed_repair_keeps_the_key(
     issue_id = unclaimed_issue_id(mock_config_entry)
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
     assert len(world.flows) == 1
+
+
+@pytest.mark.parametrize("device_config", [make_sleepy_device_config()])
+@pytest.mark.parametrize(
+    "config_entry_data",
+    [{CONF_CACHED_STATE: make_cached_state(make_sleepy_device_config())}],
+)
+async def test_a_sleeping_display_gets_its_repair_when_it_wakes(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_opendisplay_device: MagicMock,
+    issue_registry: ir.IssueRegistry,
+    world: _World,
+) -> None:
+    """It was set up from the cache, and the wake finds no new config to reload for.
+
+    Its next connection also tries the key of a claim that a restart ended.
+    """
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    keys.stage_claim(PendingClaim(UID, b"\xff" * 28, KEY))
+    mock_config_entry.add_to_hass(hass)
+    with patch(
+        "custom_components.opendisplay.async_ble_device_from_address",
+        return_value=None,
+    ):
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+    issue_id = unclaimed_issue_id(mock_config_entry)
+    assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
+
+    runtime = mock_config_entry.runtime_data
+    mock_opendisplay_device.config = runtime.device_config
+    for key, repair in ((None, True), (KEY, False)):
+        world.key = key
+        runtime.delivery.request_config_resync()
+        runtime.delivery.notify_device_seen()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert not runtime.config_resync_pending
+        assert mock_config_entry.runtime_data is runtime  # it was not reloaded
+        issue = issue_registry.async_get_issue(DOMAIN, issue_id)
+        assert (issue is not None) is repair
+    assert mock_config_entry.data[CONF_ENCRYPTION_KEY] == KEY.hex()
 
 
 @pytest.mark.parametrize("owned", [False, True])
