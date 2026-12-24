@@ -19,11 +19,15 @@ from opendisplay import (
     OpenDisplayConnectionError,
     OpenDisplayTimeoutError,
 )
+from opendisplay.device.security import lan_psk
+from opendisplay.sec2.kdf import key_hierarchy
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.opendisplay.const import (
+    CONF_ENCRYPTION_KEY,
     CONF_HOST,
+    CONF_KEY_CANDIDATES,
     CONF_PORT,
     CONF_TLS,
     DEFAULT_LAN_PORT,
@@ -41,6 +45,8 @@ from custom_components.opendisplay.transport import (
 from . import _async_ctx, ble_unreachable, connects_via
 
 WIFI_DATA = {CONF_HOST: "1.2.3.4", CONF_PORT: 2446, CONF_TLS: False}
+KEY = bytes.fromhex("5a" * 16)
+UID = bytes.fromhex("0102030405060708")
 
 
 @pytest.fixture
@@ -174,6 +180,39 @@ async def test_wifi_preferred_when_fresh(
     assert entry.runtime_data.last_transport == TRANSPORT_WIFI
 
 
+@pytest.mark.parametrize(
+    "config_entry_data",
+    [{**WIFI_DATA, CONF_TLS: True, CONF_ENCRYPTION_KEY: KEY.hex()}],
+)
+@pytest.mark.parametrize("claimed", [True, False])
+async def test_tls_over_wifi_gets_the_key_of_the_display(
+    hass: HomeAssistant, entry: MockConfigEntry, claimed: bool
+) -> None:
+    """The library makes a claimed display's TLS key from its key and its stored uid.
+
+    A firmware 2.x key has no uid; the library then derives the TLS key as before (None).
+    """
+    if claimed:
+        EntryKeyStore(hass, entry).promote("", KEY, uid=UID)
+    _seen_now(entry)
+
+    with connects_via(lambda **kwargs: _async_ctx(MagicMock())) as connect:
+        await async_run_with_fallback(
+            hass,
+            entry,
+            AsyncMock(),
+            encryption_key=KEY,
+            ble_unavailable=lambda: AssertionError("BLE must not be reached"),
+        )
+
+    given = connect.call_args.kwargs
+    assert given["tls"] is True
+    psk = lan_psk(
+        given["encryption_key"], given["key_store"], given.get("uid"), given.get("mac")
+    )
+    assert psk == (key_hierarchy(KEY, UID).k_lan if claimed else None)
+
+
 @pytest.mark.parametrize("config_entry_data", [WIFI_DATA])
 @pytest.mark.parametrize(
     "wifi_error",
@@ -216,6 +255,36 @@ async def test_wifi_failure_falls_back_to_ble(
     # The action gets connect()'s Device, which wraps the legacy device.
     assert action.await_args.args[0].legacy is device
     assert entry.runtime_data.last_transport == TRANSPORT_BLE
+
+
+@pytest.mark.parametrize(
+    "config_entry_data",
+    [{**WIFI_DATA, CONF_TLS: True, CONF_KEY_CANDIDATES: [KEY.hex()]}],
+)
+async def test_tls_without_the_uid_falls_back_to_ble(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> None:
+    """A claim that was not confirmed leaves a key to try, but no uid for the TLS key.
+
+    The login over BLE brings both.
+    """
+    _seen_now(entry)
+
+    def _factory(**kwargs):
+        if "host" in kwargs:  # what the library does first
+            lan_psk(kwargs["encryption_key"], kwargs["key_store"], None, kwargs["mac"])
+        return _async_ctx(MagicMock())
+
+    with connects_via(_factory):
+        result = await async_run_with_fallback(
+            hass,
+            entry,
+            AsyncMock(),
+            encryption_key=None,
+            ble_unavailable=lambda: AssertionError("BLE device was available"),
+        )
+
+    assert result == TRANSPORT_BLE
 
 
 @pytest.mark.parametrize("config_entry_data", [{CONF_HOST: "1.2.3.4"}])

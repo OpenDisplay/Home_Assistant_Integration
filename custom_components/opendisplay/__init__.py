@@ -51,13 +51,14 @@ from .const import (
 )
 from .coordinator import OpenDisplayCoordinator
 from .delivery import DeliveryManager
-from .keystore import EntryKeyStore
+from .keystore import EntryKeyStore, async_adopt_claim_keys
 from .repairs import (
     MigrationFailedError,
     MigrationUnavailableError,
     async_restore_settings,
     async_update_needs_migration_issue,
     async_update_settings_lost_issue,
+    async_update_unclaimed_issue,
 )
 from .services import async_setup_services
 from .sleep import SleepProfile
@@ -319,6 +320,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     ble_device = async_ble_device_from_address(hass, address, connectable=True)
     from_cache = False
     settings_lost = False
+    # Before the cache is used too: a sleeping display is connected to when it wakes.
+    await async_adopt_claim_keys(hass, entry)
 
     if ble_device is None:
         cached = _cache_setup_if_sleepy(entry)
@@ -373,6 +376,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                     ident = device.profile.ident
                     board = ident.board if ident is not None else None
                     firmware_update_offered = device.profile.permissions.firmware_update
+                    security_status = device.security.status
         except (
             AuthenticationFailedError,
             AuthenticationRequiredError,
@@ -424,6 +428,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
                 )
             async_update_needs_migration_issue(hass, entry, needs_migration)
             async_update_settings_lost_issue(hass, entry, settings_lost)
+            async_update_unclaimed_issue(hass, entry, security_status)
 
     # Imported here rather than at module scope because update.py imports from
     # this module — a top-level import would be circular. Sharing the formatter

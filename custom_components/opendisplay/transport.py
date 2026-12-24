@@ -34,6 +34,7 @@ from opendisplay import (
     OpenDisplayTimeoutError,
     connect,
 )
+from opendisplay.sec2.errors import Sec2UidRequiredError
 
 from .const import (
     CONF_HOST,
@@ -64,13 +65,15 @@ _MDNS_SEEN: HassKey[dict[str, float]] = HassKey(f"{DOMAIN}_mdns_seen")
 # Exceptions from a WiFi attempt that must trigger the BLE fallback. The neutral
 # py-opendisplay superclasses cover connect/read failures on any transport;
 # ``OSError`` (and its ``ssl.SSLError`` subclass) covers raw socket / TLS
-# handshake failures raised before the library wraps them. A genuine
-# ``ProtocolError`` is deliberately *not* here — it is a real device fault, not a
-# transport problem, and re-running it over BLE would just fail again.
+# handshake failures raised before the library wraps them.
+# ``Sec2UidRequiredError``: TLS needs the display's uid, and a login over BLE brings it.
+# A genuine ``ProtocolError`` is deliberately *not* here — it is a real device fault,
+# not a transport problem, and re-running it over BLE would just fail again.
 WIFI_FALLBACK_EXCEPTIONS: tuple[type[BaseException], ...] = (
     OpenDisplayConnectionError,
     OpenDisplayTimeoutError,
     OSError,
+    Sec2UidRequiredError,
 )
 
 
@@ -249,6 +252,7 @@ async def async_run_with_fallback(
                 host=resolved.host,
                 port=resolved.port,
                 tls=resolved.tls,
+                mac=address,  # finds the uid that a claimed display's TLS key needs
             )
         except WIFI_FALLBACK_EXCEPTIONS as err:
             _LOGGER.warning(

@@ -53,6 +53,7 @@ from .const import (
     SIGNAL_IMAGE_UPDATED,
     SIGNAL_PENDING_STATE,
 )
+from .repairs import async_update_unclaimed_issue
 from .transport import async_run_with_fallback
 
 if TYPE_CHECKING:
@@ -443,6 +444,7 @@ class DeliveryManager:
             runtime.board,
             runtime.firmware_update_offered,
         )
+        async_update_unclaimed_issue(self._hass, self._entry, device.security.status)
         _LOGGER.debug("%s: config resync complete", self._address)
         if config_changed:  # the entities were built from the old config
             self._hass.config_entries.async_schedule_reload(self._entry.entry_id)

@@ -9,7 +9,7 @@ requires-python = ">=3.14.2"
 # else the integration imports (aiohttp, voluptuous, PIL) is supplied by Home
 # Assistant itself, which the test dependency groups pin transitively.
 dependencies = [
-    "py-opendisplay[silabs-ota,usb]==8.15.0",
+    "py-opendisplay[silabs-ota,usb]==8.16.0",
     "odl-renderer[icons]==0.5.19",
 ]
 
@@ -61,6 +61,11 @@ package = false
 # The two legs pin conflicting homeassistant versions; declaring them as
 # mutually exclusive lets `uv lock` resolve both into a single uv.lock.
 conflicts = [[{ group = "dev" }, { group = "min-ha" }]]
+
+# TEMPORARY, until the py-opendisplay release that contains #363: test against its branch.
+# Before merge, drop this table and set the version above and in manifest.json to that release.
+[tool.uv.sources]
+py-opendisplay = { git = "https://github.com/OpenDisplay/py-opendisplay", rev = "f4e365e9b57569b5eabf441db0978f2458451129" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

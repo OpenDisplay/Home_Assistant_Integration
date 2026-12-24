@@ -25,7 +25,7 @@
     "opendisplay"
   ],
   "requirements": [
-    "py-opendisplay[silabs-ota,usb]>=8.15.0,<9",
+    "py-opendisplay[silabs-ota,usb]>=8.16.0,<9",
     "epaper-dithering>=7.1.0,<8",
     "silabs-ble-ota==0.1.0",
     "odl-renderer[icons]>=0.5.19,<0.6"

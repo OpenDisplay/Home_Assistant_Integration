@@ -8,13 +8,26 @@
             "no_mac": "The discovered device did not advertise a MAC address and cannot be set up.",
             "not_supported": "Device not supported",
             "reauth_successful": "Re-authentication was successful",
-            "unknown": "Unexpected error"
+            "unknown": "Unexpected error",
+            "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, you can reset the display: switch it off and on five times, and leave it on for about 5 seconds each time. This also erases its settings and pictures, so you have to set it up again on the OpenDisplay website.",
+            "claim_update_first": "The firmware of {name} is too old for a claim. Update it to 3.5 or newer first.",
+            "claim_impossible": "{name} cannot be claimed with a code. It may be locked, not set up yet, or without a working screen. Check it on the OpenDisplay website."
         },
         "error": {
             "cannot_connect": "Failed to connect",
             "invalid_auth": "Invalid authentication",
             "invalid_key_format": "The encryption key must be exactly 32 hexadecimal characters (0-9, a-f).",
-            "unknown": "Unexpected error"
+            "unknown": "Unexpected error",
+            "claim_running": "Another window is claiming this display now. Finish it there, or wait 3 minutes and try again.",
+            "wrong_code": "That is not the code. The display still shows it: look again.",
+            "invalid_code": "Type all six digits of the code. This did not cost a try.",
+            "claim_timeout": "The 3 minutes are over. Submit starts again, with a new code.",
+            "claim_lost": "The connection to the display was lost. Put it closer to your Bluetooth adapter or proxy. Submit starts again, with a new code.",
+            "claim_no_tries": "Three wrong codes, so this claim has ended. Submit starts again, with a new code.",
+            "claim_busy": "The display is busy, for example with a new picture. Wait a minute, then select Submit.",
+            "claim_wait": "There were too many claims in a short time. Try again in {detail} min.",
+            "claim_unsure": "The connection was lost at the last step, so the display may be yours already. Home Assistant has kept the new key. Submit checks it.",
+            "claim_failed": "The claim did not work: {detail}. Submit starts again."
         },
         "flow_title": "{name}",
         "step": {
@@ -53,7 +66,27 @@
             "zeroconf_confirm": {
                 "description": "Do you want to set up {name}, discovered over WiFi?",
                 "title": "OpenDisplay device found"
+            },
+            "claim_start": {
+                "title": "Claim {name}?",
+                "description": "Nobody owns {name} (ID {id}) yet. A claim gives it a key that only Home Assistant has, so nobody else nearby can change it. From firmware 3.5, a display takes firmware updates only from its owner.\n\nAfter Submit, {name} draws a six-digit code. You then have 3 minutes to type it here, so stay where you can see the display.",
+                "data": {
+                    "claim": "Claim it now"
+                },
+                "data_description": {
+                    "claim": "Turn this off to add the display without a claim. Home Assistant then shows a repair, where you can claim it later."
+                }
+            },
+            "claim_code": {
+                "title": "Type the code from {name}",
+                "description": "Type the six digits that {name} shows now.\n\nTries left: {tries}. Time left: {seconds} seconds.\n\nIf {name} did not draw a new code just now, close this dialog: somebody else may be claiming it.",
+                "data": {
+                    "code": "Code"
+                }
             }
+        },
+        "progress": {
+            "claim": "{name} is drawing a six-digit code. This can take a minute on a colour display. You can type the code as soon as it is drawn."
         }
     },
     "options": {
@@ -651,6 +684,46 @@
                 },
                 "abort": {
                     "restore_blocked": "Home Assistant cannot restore the settings: {reason}"
+                }
+            }
+        },
+        "unclaimed": {
+            "title": "{name} is not claimed",
+            "fix_flow": {
+                "step": {
+                    "claim_start": {
+                        "title": "Claim {name}?",
+                        "description": "Nobody owns {name} (ID {id}) yet. A claim gives it a key that only Home Assistant has, so nobody else nearby can change it. From firmware 3.5, a display takes firmware updates only from its owner.\n\nAfter Submit, {name} draws a six-digit code. You then have 3 minutes to type it here, so stay where you can see the display."
+                    },
+                    "claim_code": {
+                        "title": "Type the code from {name}",
+                        "description": "Type the six digits that {name} shows now.\n\nTries left: {tries}. Time left: {seconds} seconds.\n\nIf {name} did not draw a new code just now, close this dialog: somebody else may be claiming it.",
+                        "data": {
+                            "code": "Code"
+                        }
+                    }
+                },
+                "progress": {
+                    "claim": "{name} is drawing a six-digit code. This can take a minute on a colour display. You can type the code as soon as it is drawn."
+                },
+                "error": {
+                    "cannot_connect": "Home Assistant cannot reach the display. Keep it awake and in range, then select Submit.",
+                    "unknown": "Unexpected error",
+                    "claim_running": "Another window is claiming this display now. Finish it there, or wait 3 minutes and try again.",
+                    "wrong_code": "That is not the code. The display still shows it: look again.",
+                    "invalid_code": "Type all six digits of the code. This did not cost a try.",
+                    "claim_timeout": "The 3 minutes are over. Submit starts again, with a new code.",
+                    "claim_lost": "The connection to the display was lost. Put it closer to your Bluetooth adapter or proxy. Submit starts again, with a new code.",
+                    "claim_no_tries": "Three wrong codes, so this claim has ended. Submit starts again, with a new code.",
+                    "claim_busy": "The display is busy, for example with a new picture. Wait a minute, then select Submit.",
+                    "claim_wait": "There were too many claims in a short time. Try again in {detail} min.",
+                    "claim_unsure": "The connection was lost at the last step, so the display may be yours already. Home Assistant has kept the new key. Submit checks it.",
+                    "claim_failed": "The claim did not work: {detail}. Submit starts again."
+                },
+                "abort": {
+                    "already_claimed": "{name} already belongs to somebody else, and Home Assistant needs its key to use it. If the key is lost, you can reset the display: switch it off and on five times, and leave it on for about 5 seconds each time. This also erases its settings and pictures, so you have to set it up again on the OpenDisplay website.",
+                    "claim_update_first": "The firmware of {name} is too old for a claim. Update it to 3.5 or newer first.",
+                    "claim_impossible": "{name} cannot be claimed with a code. It may be locked, not set up yet, or without a working screen. Check it on the OpenDisplay website."
                 }
             }
         }

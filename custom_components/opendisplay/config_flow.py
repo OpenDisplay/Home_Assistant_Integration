@@ -45,9 +45,13 @@ from opendisplay import (
     connect,
     parse_advertisement,
 )
+from opendisplay.sec2.errors import Sec2StorageError
+from opendisplay.sec2.keystore import owner_slot
 
 from .ble_lock import ble_connection
+from .claim import ClaimSteps, claim_offered, claim_running
 from .const import (
+    CONF_DEVICE_UID,
     CONF_ENCRYPTION_KEY,
     CONF_GITHUB_TOKEN,
     CONF_HOST,
@@ -70,9 +74,16 @@ from .const import (
     SLEEP_MODE_ON,
     TCP_CONNECT_TIMEOUT_S,
 )
+from .keystore import async_claim_keys
 from .transport import note_mdns_seen
 
 _LOGGER = logging.getLogger(__name__)
+
+CONF_CLAIM = "claim"
+
+
+class ClaimRunningError(OpenDisplayError):
+    """Another dialog is claiming the display, so its link is taken."""
 
 
 # Firmware advertises as "OD" followed by the device id in hex.
@@ -155,10 +166,16 @@ def _options_schema() -> vol.Schema:
 _ENCRYPTION_KEY_VALIDATOR = vol.All(str.strip, str.lower, vol.Match(r"^[0-9a-f]{32}$"))
 
 
-class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for OpenDisplay."""
+class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
+    """Handle a config flow for OpenDisplay.
+
+    A display that nobody owns and that can be claimed is offered a claim before it is added
+    (``claim_start``); the user can also add it as it is.
+    """
 
     MINOR_VERSION = 2
+
+    _claim_schema = vol.Schema({vol.Required(CONF_CLAIM, default=True): bool})
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -169,6 +186,9 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
         self._zeroconf_port: int = DEFAULT_LAN_PORT
         self._zeroconf_tls: bool = False
         self._zeroconf_name: str = ""
+        self._offer_claim = False
+        # The key of a display that is ours, and the endpoint of one found over WiFi.
+        self._entry_data: dict[str, Any] = {}
 
     @staticmethod
     @callback
@@ -179,26 +199,49 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_test_connection(
         self, address: str, encryption_key: bytes | None = None
     ) -> None:
-        """Connect to the device and verify it responds."""
+        """Connect to the device and verify it responds.
+
+        Notes whether to offer a claim (``_offer_claim``). Without a typed key, a display
+        that Home Assistant claimed before opens with the key it kept (``_entry_data``).
+        """
+        self._offer_claim, self._entry_data = False, {}
         ble_device = async_ble_device_from_address(self.hass, address, connectable=True)
         if ble_device is None:
             raise BLEConnectionError(f"Could not find connectable device for {address}")
+        if claim_running(address):
+            raise ClaimRunningError(f"Another dialog is claiming {address}")
 
         # Bound the whole probe (link, firmware version, identity, security, config) so a
         # wedged BLE link can't freeze the config dialog. A breach is surfaced as
         # BLEConnectionError, which the callers' existing OpenDisplayError handling
         # maps to "cannot_connect"; AuthenticationRequiredError still propagates.
         try:
-            async with asyncio.timeout(CONNECT_PROBE_DEADLINE_S):
-                async with (
-                    ble_connection(address, "connection probe (config flow)"),
-                    connect(
-                        address=address,
-                        ble_device=ble_device,
-                        encryption_key=encryption_key,
-                    ),
-                ):
-                    pass
+            async with (
+                asyncio.timeout(CONNECT_PROBE_DEADLINE_S),
+                ble_connection(address, "connection probe (config flow)"),
+            ):
+                keys = None
+                if encryption_key is None:
+                    try:
+                        keys = await async_claim_keys(self.hass, address)
+                        encryption_key = keys.login_key()
+                    except Sec2StorageError as err:  # it may open without them
+                        _LOGGER.warning("%s: %s", address, err)
+                async with connect(
+                    address=address,
+                    ble_device=ble_device,
+                    encryption_key=encryption_key,
+                    key_store=keys,
+                    rotate_legacy_key=False,
+                ) as device:
+                    if (status := device.security.status) is None:
+                        return
+                    self._claim_uid = status.uid
+                    self._offer_claim = claim_offered(status)
+                    if keys and device.security.sec2_session_open:
+                        key = keys.confirmed(owner_slot(status.uid))
+                        assert key is not None
+                        self._claim_take_key(key, proven=True)
         except TimeoutError as err:
             raise BLEConnectionError(
                 f"Connection probe exceeded {CONNECT_PROBE_DEADLINE_S:.0f}s"
@@ -282,28 +325,34 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Confirm a WiFi-discovered device and create its entry."""
         assert self._zeroconf_host is not None
+        assert self.unique_id is not None
         errors: dict[str, str] = {}
         name = self.context["title_placeholders"]["name"]
 
-        if user_input is not None:
+        if user_input is not None and claim_running(self.unique_id):
+            errors["base"] = "claim_running"  # to add it now would end that claim
+        elif user_input is not None:
             try:
                 await self._async_test_connection_tcp(
                     self._zeroconf_host, self._zeroconf_port
                 )
+                # A claim needs Bluetooth. Without it the display is added as it is.
+                with contextlib.suppress(OpenDisplayError):
+                    await self._async_test_connection(self.unique_id)
             except OSError, TimeoutError:
                 errors["base"] = "cannot_connect"
             except Exception:
                 _LOGGER.exception("Unexpected error probing WiFi device")
                 errors["base"] = "unknown"
             else:
-                return self.async_create_entry(
-                    title=name,
-                    data={
-                        CONF_HOST: self._zeroconf_host,
-                        CONF_PORT: self._zeroconf_port,
-                        CONF_TLS: self._zeroconf_tls,
-                    },
-                )
+                if claim_running(self.unique_id):  # it has started meanwhile
+                    return await self.async_step_zeroconf_confirm(user_input)
+                self._entry_data |= {
+                    CONF_HOST: self._zeroconf_host,
+                    CONF_PORT: self._zeroconf_port,
+                    CONF_TLS: self._zeroconf_tls,
+                }
+                return await self._async_add(name)
 
         self._set_confirm_only()
         return self.async_show_form(
@@ -340,13 +389,15 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                     self._discovery_info.address,
                 )
                 return await self.async_step_encryption_key()
+            except ClaimRunningError:
+                errors["base"] = "claim_running"
             except OpenDisplayError:
                 errors["base"] = "cannot_connect"
             except Exception:
                 _LOGGER.exception("Unexpected error")
                 errors["base"] = "unknown"
             else:
-                return self.async_create_entry(title=self._discovery_info.name, data={})
+                return await self._async_add(self._discovery_info.name)
 
         self._set_confirm_only()
         return self.async_show_form(
@@ -376,16 +427,15 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
                     "name": self._discovered_devices[address].name
                 }
                 return await self.async_step_encryption_key()
+            except ClaimRunningError:
+                errors["base"] = "claim_running"
             except OpenDisplayError:
                 errors["base"] = "cannot_connect"
             except Exception:
                 _LOGGER.exception("Unexpected error")
                 errors["base"] = "unknown"
             else:
-                return self.async_create_entry(
-                    title=self._discovered_devices[address].name,
-                    data={},
-                )
+                return await self._async_add(self._discovered_devices[address].name)
         else:
             current_addresses = self._async_current_ids(include_ignore=False)
             for discovery_info in async_discovered_service_info(self.hass):
@@ -412,6 +462,40 @@ class OpenDisplayConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def _async_add(self, name: str) -> ConfigFlowResult:
+        """Create the entry, or first offer to claim a display that nobody owns."""
+        if CONF_ENCRYPTION_KEY in self._entry_data or not self._offer_claim:
+            return self.async_create_entry(title=name, data=self._entry_data)
+        assert self.unique_id is not None
+        self._claim_address, self._claim_name = self.unique_id, name
+        return await self.async_step_claim_start()
+
+    async def async_step_claim_start(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Claim the display before adding it, or add it as it is; a repair then offers the claim."""
+        if user_input is not None and not user_input[CONF_CLAIM]:
+            if claim_running(self._claim_address):
+                self._claim_error = "claim_running"  # adding it would end that claim
+                return await super().async_step_claim_start()
+            return self.async_create_entry(
+                title=self._claim_name, data=self._entry_data
+            )
+        return await super().async_step_claim_start(user_input)
+
+    @callback
+    def _claim_take_key(self, key: bytes, *, proven: bool) -> None:
+        """Keep a proven key for the entry; the key file holds one that is not."""
+        if proven:
+            self._entry_data |= {
+                CONF_ENCRYPTION_KEY: key.hex(),
+                CONF_DEVICE_UID: self._claim_uid.hex(),
+            }
+
+    async def _async_claim_finished(self) -> ConfigFlowResult:
+        """Add the claimed display with its key."""
+        return self.async_create_entry(title=self._claim_name, data=self._entry_data)
 
     async def _async_try_connection(
         self,
