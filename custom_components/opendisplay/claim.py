@@ -240,7 +240,12 @@ class ClaimSteps(FlowHandler):
             if ble_device is None:
                 return "cannot_connect"
             keys = await async_claim_keys(self.hass, address)
-            connection = connect(address=address, ble_device=ble_device, key_store=keys)
+            connection = connect(
+                address=address,
+                ble_device=ble_device,
+                encryption_key=keys.login_key(),
+                key_store=keys,
+            )
             connection.select_claim(selected, uid)
             try:
                 async with connection as device:
@@ -258,9 +263,9 @@ class ClaimSteps(FlowHandler):
                     assert key is not None
                     self._claim_take_key(key, proven=True)
             except OwnershipUnconfirmed:
-                if self._claim_flow is None:
-                    return "already_claimed"  # none of the keys we kept opens it
-                self._claim_take_key(keys.pending_claims(uid)[0].key, proven=False)
+                # The file has the new key, maybe confirmed already.
+                for key in keys.every_key():
+                    self._claim_take_key(key, proven=False)
                 return "claim_unsure"
         _LOGGER.info("%s: claimed", address)
         return None

@@ -205,7 +205,8 @@ async def test_claim_keys_are_read_once_and_outside_the_event_loop(
         assert keys.has_credentials()
         assert keys.confirmed(owner_slot(UID)) == NEW
         assert [claim.key for claim in keys.pending_claims(UID)] == [OTHER]
-        assert keys.every_key() == [NEW, OTHER]
+        assert keys.every_key() == [OTHER, NEW]  # the confirmed key is tried first
+        assert keys.login_key() == NEW
 
 
 async def test_a_claim_key_that_was_not_written_is_not_remembered(
@@ -227,18 +228,72 @@ async def test_a_claim_key_that_was_not_written_is_not_remembered(
     assert keys.every_key() == [NEW]
 
 
-async def test_an_entry_adopts_the_keys_of_its_claims(
+async def test_two_displays_can_be_claimed_at_the_same_time(
     hass: HomeAssistant, tmp_path: Path
 ) -> None:
-    """The entry tries them; a second time changes nothing."""
+    """The library locks the folder of the file it writes, and does not wait for it."""
     hass.config.config_dir = str(tmp_path)
-    entry = MockConfigEntry(domain=DOMAIN, unique_id=TEST_ADDRESS, data={})
+    one = await async_claim_keys(hass, TEST_ADDRESS)
+    other = await async_claim_keys(hass, "11:22:33:44:55:66")
+
+    with one._locked():  # as while it writes
+        other.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW))
+
+    assert one.every_key() == []
+    assert other.every_key() == [NEW]
+
+
+@pytest.mark.parametrize("data", [{}, {CONF_ENCRYPTION_KEY: OLD.hex()}])
+async def test_an_entry_adopts_the_keys_of_its_claims(
+    hass: HomeAssistant, tmp_path: Path, data: dict[str, str]
+) -> None:
+    """The entry tries them, also with a key of its own; a second time changes nothing."""
+    hass.config.config_dir = str(tmp_path)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=TEST_ADDRESS, data=data)
     entry.add_to_hass(hass)
     await async_adopt_claim_keys(hass, entry)
-    assert entry.data == {}
+    assert entry.data == data
 
     keys = await async_claim_keys(hass, TEST_ADDRESS)
     keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW))
     for _ in range(2):
         await async_adopt_claim_keys(hass, entry)
-        assert entry.data == {CONF_KEY_CANDIDATES: [NEW.hex()]}
+        assert entry.data == {**data, CONF_KEY_CANDIDATES: [NEW.hex()]}
+
+
+@pytest.mark.parametrize("data", [{}, {CONF_ENCRYPTION_KEY: OLD.hex()}])
+async def test_an_entry_always_tries_the_keys_that_can_fit(
+    hass: HomeAssistant, tmp_path: Path, data: dict[str, str]
+) -> None:
+    """The confirmed key of the claims and the newest one: leftovers do not displace them."""
+    hass.config.config_dir = str(tmp_path)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=TEST_ADDRESS, data=data)
+    entry.add_to_hass(hass)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    keys.promote_claim(keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW)))
+    for n in range(2, 6):
+        keys.stage_claim(PendingClaim(UID, bytes([n]) * 28, bytes([n]) * 16))
+
+    await async_adopt_claim_keys(hass, entry)
+
+    tried = EntryKeyStore(hass, entry).keys_to_try(NAME)
+    assert NEW in tried
+    assert b"\x05" * 16 in tried
+
+
+async def test_an_unreadable_claim_file_does_not_stop_the_setup(
+    hass: HomeAssistant, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The entry's own key may still open the display."""
+    hass.config.config_dir = str(tmp_path)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    keys.stage_claim(PendingClaim(UID, b"\x01" * 28, NEW))
+    keys.path.write_text("{")
+    data = {CONF_ENCRYPTION_KEY: OLD.hex()}
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=TEST_ADDRESS, data=data)
+    entry.add_to_hass(hass)
+
+    await async_adopt_claim_keys(hass, entry)
+
+    assert entry.data == data
+    assert str(keys.path) in caplog.text

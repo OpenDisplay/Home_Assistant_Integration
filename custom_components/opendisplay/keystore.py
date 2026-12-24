@@ -13,6 +13,7 @@ first (``ClaimKeyStore``), and the entry takes it from there.
 from __future__ import annotations
 
 import copy
+import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -20,6 +21,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.storage import STORAGE_DIR
 
+from opendisplay import DeviceKey
 from opendisplay.sec2.errors import Sec2StorageError
 from opendisplay.sec2.keystore import MAX_TRY, JsonFileKeyStore
 
@@ -27,6 +29,8 @@ from .const import CONF_DEVICE_UID, CONF_ENCRYPTION_KEY, CONF_KEY_CANDIDATES, DO
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+
+_LOGGER = logging.getLogger(__name__)
 
 _ROTATION = "rotation"
 
@@ -151,12 +155,27 @@ class ClaimKeyStore(JsonFileKeyStore):
         self._memory, self._loaded = copy.deepcopy(document), True
 
     def every_key(self) -> list[bytes]:
-        """Return the key of every claim, also of one that was never confirmed."""
+        """Return the key of every claim, the ones to try first at the end.
+
+        Only the newest unconfirmed key and the confirmed one can fit: a display can be
+        claimed only while it has no key, so a new claim means that all older keys are dead.
+        """
         document = self._document()
-        keys = [record["confirmed"] for record in document["devices"].values()]
+        keys = []
         for claims in document.get("pending_claims", {}).values():
             keys += [claim["key"] for claim in claims]
+        keys += [record["confirmed"] for record in document["devices"].values()]
         return [bytes.fromhex(key) for key in keys if key]
+
+    def login_key(self) -> DeviceKey | None:
+        """Return the key to pass to ``connect()`` together with this store.
+
+        With a key, every connection tries it, the confirmed one and the newest one. Without
+        one, the library goes through all old keys, three per connection, and then stops:
+        it would not even try the key of a later claim.
+        """
+        keys = self.every_key()
+        return DeviceKey(keys[-1]) if keys else None
 
 
 async def async_claim_keys(hass: HomeAssistant, address: str) -> ClaimKeyStore:
@@ -165,8 +184,9 @@ async def async_claim_keys(hass: HomeAssistant, address: str) -> ClaimKeyStore:
     Whoever uses them for a connection holds the display's BLE lock, so that nobody else
     changes the file meanwhile.
     """
+    # A folder for each display: the library locks the folder of the file while it writes.
     name = f"{DOMAIN}.claim_{format_mac(address).replace(':', '')}"
-    keys = ClaimKeyStore(hass.config.path(STORAGE_DIR, name))
+    keys = ClaimKeyStore(hass.config.path(STORAGE_DIR, name, "keys.json"))
     await hass.async_add_executor_job(keys.has_credentials)  # reads the file
     return keys
 
@@ -174,6 +194,11 @@ async def async_claim_keys(hass: HomeAssistant, address: str) -> ClaimKeyStore:
 async def async_adopt_claim_keys(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Let the entry try the keys of a claim that a restart ended before it got its key."""
     assert entry.unique_id is not None
+    try:
+        keys = await async_claim_keys(hass, entry.unique_id)
+    except Sec2StorageError as err:
+        _LOGGER.warning("%s: %s", entry.unique_id, err)
+        return  # the entry's own key may still do
     store = EntryKeyStore(hass, entry)
-    for key in (await async_claim_keys(hass, entry.unique_id)).every_key():
+    for key in keys.every_key():
         store.add_candidate(entry.title, key, "claim")

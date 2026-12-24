@@ -320,6 +320,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     ble_device = async_ble_device_from_address(hass, address, connectable=True)
     from_cache = False
     settings_lost = False
+    # Before the cache is used too: a sleeping display is connected to when it wakes.
+    await async_adopt_claim_keys(hass, entry)
 
     if ble_device is None:
         cached = _cache_setup_if_sleepy(entry)
@@ -346,8 +348,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: OpenDisplayConfigEntry) 
     else:
         encryption_key = _get_encryption_key(entry)
         try:
-            if encryption_key is None:
-                await async_adopt_claim_keys(hass, entry)
             # Bound the active connect (connect + interrogate + firmware read) so a
             # wedged BLE link can't stall setup forever; a breach is treated like
             # any other connect failure below (sleepy-cache fallback / retry).

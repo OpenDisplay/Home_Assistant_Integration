@@ -73,13 +73,16 @@ class _World:
         self.start_error: Exception | None = None
         self.link_error: Exception | None = None  # the link or the time is gone
         self.code_error: Exception | None = None  # what the next code ends in
-        self.lose_answer = False  # the display takes the key, but its answer is lost
+        # The display takes the key, but the link is lost before ("answer") or right after
+        # ("end") the library has confirmed it in the file.
+        self.lose: str | None = None
         self.remaining = 170.4
         self.flows: list[Any] = []
         self.links = 0
         self.closing = False
         self.may_close = asyncio.Event()  # closing the link takes this long
         self.may_close.set()
+        self.close_error: Exception | None = None
 
         device = connect.return_value
         self._open = device.__aenter__.side_effect
@@ -103,32 +106,46 @@ class _World:
         )
 
     async def _enter(self, *_args: Any) -> MagicMock:
-        """Open the link, and a session if one of the given keys is the display's."""
+        """Open the link, and a session if the library finds the display's key."""
         device = await self._open()
         given = self.connect.call_args.kwargs
         device.security.sec2_session_open = False
         if self.key is not None:
-            store = given["key_store"]
-            pending = (
-                store.pending_claims(UID) if isinstance(store, ClaimKeyStore) else []
-            )
-            slot = owner_slot(UID)
-            if ours := [claim for claim in pending if claim.key == self.key]:
-                store.promote_claim(ours[0])
-            elif store and self.key in store.keys_to_try(slot):
-                store.promote(slot, self.key, uid=UID)
-            elif pending:
-                raise OwnershipUnconfirmed("Ownership unconfirmed")
-            elif self.key != given.get("encryption_key"):
-                raise Sec2KeyRequiredError(0)
+            self._login(given["key_store"], given.get("encryption_key"))
             device.security.sec2_session_open = True
         self.links += 1
         return device
+
+    def _login(self, store: Any, given: bytes | None) -> None:
+        """Try at most three keys, chosen as the library does (``SecurityView._login``)."""
+        slot = owner_slot(UID)
+        claims = store.pending_claims(UID) if isinstance(store, ClaimKeyStore) else []
+        if claims and given is None:
+            # It goes through all of them once, over several connections, and then stops.
+            for _ in range(3):
+                if (step := store.recovery_step(UID)) is None:
+                    break
+                if step.key == self.key:
+                    store.confirm_recovery(step)
+                    return
+                store.advance_recovery(step)
+            raise OwnershipUnconfirmed("Ownership unconfirmed")
+        keys = [given] if given else []
+        keys += store.keys_to_try(slot) if store else []
+        keys = list(dict.fromkeys(keys + [claim.key for claim in claims]))[:3]
+        if self.key not in keys:
+            raise Sec2KeyRequiredError(len(keys))
+        if ours := [claim for claim in claims if claim.key == self.key]:
+            store.promote_claim(ours[0])
+        elif store:
+            store.promote(slot, self.key, uid=UID)
 
     async def _exit(self, *_args: Any) -> None:
         self.closing = True
         await self.may_close.wait()
         self.links -= 1
+        if self.close_error is not None:
+            raise self.close_error
 
     async def _claim(self, *, selected_at: float) -> Any:
         world, store = self, self.connect.call_args.kwargs["key_store"]
@@ -159,12 +176,12 @@ class _World:
                     if self.attempts == 3:
                         raise Sec2Error("No attempts left. Wait 0s")
                     return False
-                transaction = bytes([len(world.flows)]) * 28
-                claim = store.stage_claim(PendingClaim(UID, transaction, KEY))
+                claim = store.stage_claim(PendingClaim(UID, b"\xff" * 28, KEY))
                 world.key = KEY
-                if world.lose_answer:
+                if world.lose != "answer":
+                    store.promote_claim(claim)
+                if world.lose is not None:
                     raise OwnershipUnconfirmed("Ownership unconfirmed")
-                store.promote_claim(claim)
                 return True
 
         self.flows.append(_Flow())
@@ -210,6 +227,14 @@ async def _claim(hass: HomeAssistant, result: Result | None = None) -> Result:
     result = result or await _discover(hass)
     assert result["step_id"] == "claim_start"
     return await _step(hass, result, {"claim": True})
+
+
+async def _keep(hass: HomeAssistant, *kept: int) -> ClaimKeyStore:
+    """Leave the keys of earlier claims in the display's file, the oldest first."""
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    for n in kept:
+        keys.stage_claim(PendingClaim(UID, bytes([n]) * 28, bytes([n]) * 16))
+    return keys
 
 
 async def _until(condition: Callable[[], bool]) -> None:
@@ -533,6 +558,42 @@ async def test_a_display_that_somebody_else_claimed_says_so(
     assert result["data"] == {CONF_ENCRYPTION_KEY: OTHER_KEY.hex()}
 
 
+@pytest.mark.parametrize("fits", ["confirmed", "newest", "none"])
+@pytest.mark.parametrize("offered", [True, False])
+async def test_many_kept_keys_do_not_hide_the_right_one(
+    hass: HomeAssistant, world: _World, fits: str, offered: bool
+) -> None:
+    """Only the confirmed and the newest key can fit; both are tried on every connection.
+
+    Also after all were refused once, because the display had another owner for a while.
+    """
+    keys = await _keep(hass, 1)
+    keys.promote_claim(keys.pending_claims(UID)[0])
+    await _keep(hass, 2, 3, 4)
+    keys = await async_claim_keys(hass, TEST_ADDRESS)
+    while step := keys.recovery_step(UID):
+        keys.advance_recovery(step)
+    await _keep(hass, 5)
+    key = {"confirmed": b"\x01" * 16, "newest": b"\x05" * 16, "none": OTHER_KEY}[fits]
+
+    if offered:  # it got its owner after the offer
+        result = await _discover(hass)
+        world.key = key
+        result = await _claim(hass, result)
+    else:
+        world.key = key
+        result = await _discover(hass)
+
+    if fits != "none":
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["data"][CONF_ENCRYPTION_KEY] == key.hex()
+    elif offered:
+        assert result["reason"] == "already_claimed"
+    else:
+        assert result["step_id"] == "encryption_key"
+    assert not world.flows
+
+
 async def test_a_display_claimed_right_before_the_start_says_so(
     hass: HomeAssistant, world: _World
 ) -> None:
@@ -633,12 +694,13 @@ async def test_a_claim_does_not_wait_for_a_busy_link(
     assert result["errors"] == {"base": "claim_busy"}
 
 
+@pytest.mark.parametrize("lose", ["answer", "end"])
 @pytest.mark.parametrize("then", ["submit", "add again", "add without a claim"])
 async def test_an_unconfirmed_claim_keeps_the_key(
-    hass: HomeAssistant, world: _World, then: str
+    hass: HomeAssistant, world: _World, then: str, lose: str
 ) -> None:
     """The display took the key but its answer was lost: every way on finds the key."""
-    world.lose_answer = True
+    world.lose = lose
     result = await _step(hass, await _claim(hass), {"code": CODE})
     assert result["step_id"] == "claim_start"
     assert result["errors"] == {"base": "claim_unsure"}
@@ -676,6 +738,22 @@ async def test_a_deleted_display_is_added_again_with_its_key(
     assert result["data"] == ENTRY_DATA
 
 
+async def test_a_failed_attempt_leaves_no_key_behind(
+    hass: HomeAssistant, world: _World
+) -> None:
+    """The next attempt in the same dialog may be for another display."""
+    keys = await _keep(hass, 1)
+    keys.promote_claim(keys.pending_claims(UID)[0])
+    world.key, world.close_error = b"\x01" * 16, BLEConnectionError("gone")
+    result = await _discover(hass)
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    world.key = world.close_error = None
+    result = await _step(hass, result, {})
+
+    assert result["step_id"] == "claim_start"
+
+
 async def test_the_key_and_the_code_stay_private(
     hass: HomeAssistant,
     world: _World,
@@ -685,7 +763,7 @@ async def test_the_key_and_the_code_stay_private(
     """They are in no log, no dialog text and no diagnostics; the key file is private."""
     caplog.set_level(logging.DEBUG)
     results = [await _discover(hass)]
-    world.lose_answer = True
+    world.lose = "answer"
     results.append(await _claim(hass, results[-1]))
     results.append(await _step(hass, results[-1], {"code": WRONG}))
     results.append(await _step(hass, results[-1], {"code": CODE}))
@@ -699,8 +777,9 @@ async def test_the_key_and_the_code_stay_private(
         assert KEY.hex() not in text.lower()
         assert repr(KEY) not in text
         assert CODE not in text
-    (file,) = (tmp_path / ".storage").glob(f"{DOMAIN}.claim_*")
-    assert file.name == f"{DOMAIN}.claim_aabbccddeeff"
+    folder = tmp_path / ".storage" / f"{DOMAIN}.claim_aabbccddeeff"
+    (file,) = folder.iterdir()
+    assert folder.stat().st_mode & 0o777 == 0o700
     assert file.stat().st_mode & 0o777 == 0o600
     assert CODE not in file.read_text()
 
@@ -786,29 +865,41 @@ async def test_the_repair_claims_the_display(
     assert issue_registry.async_get_issue(DOMAIN, issue_id) is None
 
 
+@pytest.mark.parametrize("lose", ["answer", "end"])
 @pytest.mark.parametrize("then", ["submit", "reload", "crash"])
+@pytest.mark.parametrize(
+    "config_entry_data", [{}, {CONF_ENCRYPTION_KEY: OTHER_KEY.hex()}]
+)
 async def test_an_unconfirmed_repair_keeps_the_key(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
     mock_config_entry: MockConfigEntry,
+    config_entry_data: dict[str, Any],
     issue_registry: ir.IssueRegistry,
     world: _World,
     then: str,
+    lose: str,
 ) -> None:
-    """The entry tries the key from now on, even if a crash kept it from being saved."""
+    """The entry tries the key from now on, even if a crash kept it from being saved.
+
+    Also if it still has the key from before a reset, and with a leftover of an old claim.
+    """
+    await _keep(hass, 1)
     client = await hass_client()
-    world.lose_answer = True
+    world.lose = lose
     flow = await _start_repair(hass, client, mock_config_entry)
     flow = await process_repair_fix_flow(client, flow["flow_id"], {"code": CODE})
     assert flow["errors"] == {"base": "claim_unsure"}
-    assert mock_config_entry.data[CONF_KEY_CANDIDATES] == [KEY.hex()]
+    assert mock_config_entry.data[CONF_KEY_CANDIDATES][-1] == KEY.hex()
 
     if then == "submit":
         flow = await _repair_claim(hass, client, flow)
         assert flow["type"] == "create_entry"
     else:
         if then == "crash":
-            hass.config_entries.async_update_entry(mock_config_entry, data={})
+            hass.config_entries.async_update_entry(
+                mock_config_entry, data=config_entry_data
+            )
         assert await hass.config_entries.async_reload(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 

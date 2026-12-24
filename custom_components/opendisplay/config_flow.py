@@ -45,7 +45,6 @@ from opendisplay import (
     connect,
     parse_advertisement,
 )
-from opendisplay.sec2.claim import OwnershipUnconfirmed
 from opendisplay.sec2.keystore import owner_slot
 
 from .ble_lock import ble_connection
@@ -204,6 +203,7 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
         Notes whether to offer a claim (``_offer_claim``). Without a typed key, a display
         that Home Assistant claimed before opens with the key it kept (``_claim_data``).
         """
+        self._offer_claim, self._claim_data = False, {}
         ble_device = async_ble_device_from_address(self.hass, address, connectable=True)
         if ble_device is None:
             raise BLEConnectionError(f"Could not find connectable device for {address}")
@@ -222,6 +222,7 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
                 keys = None
                 if encryption_key is None:
                     keys = await async_claim_keys(self.hass, address)
+                    encryption_key = keys.login_key()
                 async with connect(
                     address=address,
                     ble_device=ble_device,
@@ -237,9 +238,6 @@ class OpenDisplayConfigFlow(ClaimSteps, ConfigFlow, domain=DOMAIN):
                         key = keys.confirmed(owner_slot(status.uid))
                         assert key is not None
                         self._claim_take_key(key, proven=True)
-        except OwnershipUnconfirmed as err:
-            # Somebody else owns it: none of the keys kept from earlier claims opens it.
-            raise Sec2KeyRequiredError(0) from err
         except TimeoutError as err:
             raise BLEConnectionError(
                 f"Connection probe exceeded {CONNECT_PROBE_DEADLINE_S:.0f}s"
