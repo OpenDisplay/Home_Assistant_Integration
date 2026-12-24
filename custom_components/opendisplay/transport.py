@@ -249,6 +249,7 @@ async def async_run_with_fallback(
                 host=resolved.host,
                 port=resolved.port,
                 tls=resolved.tls,
+                mac=address,  # finds the uid that a claimed display's TLS key needs
             )
         except WIFI_FALLBACK_EXCEPTIONS as err:
             _LOGGER.warning(
