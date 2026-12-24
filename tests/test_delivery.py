@@ -22,6 +22,7 @@ from opendisplay import (
     AuthenticationRequiredError,
     BLEConnectionError,
     DriveModeImage,
+    PartialState,
     RefreshMode,
     Sec2KeyRequiredError,
 )
@@ -666,9 +667,11 @@ async def test_drain_passes_state_and_refresh_mode(
     threading both through.
     """
     device = _uploading_device()
-    state = entry.runtime_data.partial_state
+    state = PartialState()
     with connects_to(device):
         _submit(manager, refresh_mode=RefreshMode.PARTIAL)
+        # Another upload changed what is on the panel since this one was queued.
+        entry.runtime_data.partial_state = state
         await manager._deliver()
 
     call = device.upload_prepared_image.await_args
@@ -773,10 +776,12 @@ async def test_a_queued_drive_mode_frame_is_sent_in_its_mode(
     delivered = async_capture_events(hass, EVENT_CONTENT_DELIVERED)
     device = _uploading_device()
     device.display.show_prepared = AsyncMock(return_value=25)
-    state = entry.runtime_data.partial_state
+    state = PartialState()
     frame = _drive_frame()
     with connects_to(device):
         _submit(manager, prepared=frame)
+        # Another upload changed what is on the panel since this one was queued.
+        entry.runtime_data.partial_state = state
         await manager._deliver()
     await hass.async_block_till_done()
 

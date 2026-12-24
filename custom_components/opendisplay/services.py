@@ -690,11 +690,10 @@ async def _async_send_image(
     queued (for a sleeping device). Non-sleepy devices always deliver live and
     keep the original strict-failure behavior. ``order`` is the number the
     service call took when it was accepted (next_upload_order): once a newer
-    picture is on the panel, or queued when this one fails, this one is
-    superseded and dropped. A dry run only updates the preview with the dithered
-    frame. With ``drive_mode`` the frame is encoded for and sent in that mode of
-    the device's config; ``tone`` and ``refine_dithering`` do not apply to it (see
-    _check_drive_mode_options).
+    picture is on the panel or queued, this one is superseded and dropped. A dry
+    run only updates the preview with the dithered frame. With ``drive_mode`` the
+    frame is encoded for and sent in that mode of the device's config; ``tone`` and
+    ``refine_dithering`` do not apply to it (see _check_drive_mode_options).
     """
     # Split the upload into its heavy CPU half and its BLE-I/O half. The CPU
     # work (rotate + fit + dither + encode + zlib on a full frame) is offloaded
@@ -783,9 +782,9 @@ async def _async_send_image(
         )
 
     async def _upload(device: Device) -> None:
-        # A newer picture was delivered while this one was drawn or waited for the
-        # link, or this one was sent over WiFi before that connection failed.
-        if manager.delivered_order >= order:
+        # A newer picture came while this one waited for the link, or this one was
+        # already sent over WiFi before that connection failed.
+        if manager.is_obsolete(order) or manager.delivered_order == order:
             return
         try:
             await async_send_prepared(
@@ -817,19 +816,20 @@ async def _async_send_image(
             runtime.coordinator.data.last_seen if runtime.coordinator.data else None
         )
         if profile.probably_asleep(last_seen):
-            if not profile.probe_before_queue:
+            if not profile.probe_before_queue or manager.is_obsolete(order):
                 return _queue()
             probing = True
             connect_deadline = PROBE_CONNECT_DEADLINE_S
 
     try:
-        await _async_connect_and_run(
-            hass,
-            entry,
-            _upload,
-            reraise_ble=sleepy,
-            connect_deadline=connect_deadline,
-        )
+        if not manager.is_obsolete(order):
+            await _async_connect_and_run(
+                hass,
+                entry,
+                _upload,
+                reraise_ble=sleepy,
+                connect_deadline=connect_deadline,
+            )
     except _DeviceUnavailable:
         if manager.delivered_order == order:  # only the disconnect failed
             return DeliveryReceipt(status="delivered", expires_at=None)
@@ -847,9 +847,9 @@ async def _async_send_image(
                 manager.notify_device_seen("post-probe")
         return receipt
 
-    status = "superseded" if manager.delivered_order > order else "delivered"
+    status = "delivered" if manager.delivered_order == order else "superseded"
     if manager.state.pending:
-        # A newer frame was queued during this upload; the tag is still awake.
+        # A newer frame was queued in the meantime; the tag is still awake.
         manager.notify_device_seen("post-upload")
     return DeliveryReceipt(status=status, expires_at=None)
 

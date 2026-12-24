@@ -1670,6 +1670,57 @@ async def test_a_slow_older_call_does_not_replace_a_newer_picture(
     assert mock_config_entry.runtime_data.partial_state is partial_state
 
 
+async def test_a_slow_older_call_does_not_fail_after_a_newer_picture(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """There is nothing left to send, so it does not matter that the display is gone."""
+    with _slow_rendering_of("black") as (started, release):
+        older = hass.async_create_task(_draw(hass, mock_config_entry, "black"))
+        await started.wait()
+        await _draw(hass, mock_config_entry, "white")
+        mock_upload_device.__aenter__.side_effect = BLEConnectionError("gone")
+        release.set()
+        assert (await older)["status"] == "superseded"
+
+
+@sleepy_tag
+@pytest.mark.parametrize("held_up_by", ["drawing", "connecting"])
+async def test_an_older_picture_is_not_sent_once_a_newer_one_is_queued(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    held_up_by: str,
+) -> None:
+    """Only the newer picture is sent, and at once: the tag is awake."""
+    await _wake(hass)
+    connecting, connect = asyncio.Event(), asyncio.Event()
+
+    async def _connect() -> MagicMock:
+        connecting.set()
+        await connect.wait()
+        return mock_upload_device
+
+    mock_upload_device.__aenter__.side_effect = _connect
+    with _slow_rendering_of("black") as (drawing, draw):
+        older = hass.async_create_task(_draw(hass, mock_config_entry, "black"))
+        await drawing.wait()
+        if held_up_by == "connecting":
+            draw.set()
+            await connecting.wait()
+        newer = await _draw_unprobed(hass, mock_config_entry, "white")
+        draw.set()
+        connect.set()
+        assert (await older)["status"] == "superseded"
+
+    assert newer["status"] == "queued"
+    await _settle(hass)
+    assert _sent(mock_upload_device) == ["white"]
+    assert await _shown(hass) == "white"
+    assert _update_pending(hass) == STATE_OFF
+
+
 @sleepy_tag
 @pytest.mark.parametrize("newer_waits", [True, False], ids=["queued", "delivered"])
 async def test_a_slow_older_call_is_not_queued_after_a_newer_one(

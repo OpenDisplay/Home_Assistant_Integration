@@ -83,7 +83,8 @@ type PreparedFrame = tuple[bytes, bytes | None, Any] | DriveModeImage
 # a display wins, however long each takes to prepare, connect or wait for a wake.
 _UPLOAD_ORDER = itertools.count(1)
 # Address -> number of the newest upload on the panel. Process-global like the BLE
-# lock, because a call can outlive a reload of the entry.
+# lock, because a call can outlive a reload of the entry. One number per display
+# ever used, so it is never cleaned up.
 _DELIVERED_ORDER: dict[str, int] = {}
 
 
@@ -256,6 +257,13 @@ class DeliveryManager:
         """Return the number of the newest upload on the panel, 0 if none."""
         return _DELIVERED_ORDER.get(self._address, 0)
 
+    def is_obsolete(self, order: int) -> bool:
+        """Return True if a newer upload than ``order`` is on the panel or queued."""
+        upload = self._pending_upload
+        return self.delivered_order > order or (
+            upload is not None and upload.order > order
+        )
+
     @callback
     def upload_delivered(self, order: int, preview_jpeg: bytes) -> None:
         """Record that upload ``order``, live or queued, is on the panel.
@@ -287,10 +295,7 @@ class DeliveryManager:
         order: int,
     ) -> DeliveryReceipt:
         """Queue a prepared image for delivery at the next wake (latest-wins)."""
-        newer_is_queued = (
-            self._pending_upload is not None and self._pending_upload.order > order
-        )
-        if newer_is_queued or self.delivered_order > order:
+        if self.is_obsolete(order):
             return DeliveryReceipt(status="superseded", expires_at=None)
         now = time.time()
         # Latest-wins: drop any previously queued image and its deadline timer.
