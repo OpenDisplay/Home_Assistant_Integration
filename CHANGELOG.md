@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.4.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.3.0...4.4.0) (2026-12-24)
+
+
+### Features
+
+* draw icons from other icon sets in drawcustom ([6662a0c](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/6662a0cc007727ea3d8e5bc664f9fe6c48d11916))
+
+
+### Bug Fixes
+
+* require odl-renderer 0.5.18 so icons are drawn without anti-aliasing ([7c75fc2](https://github.com/OpenDisplay/Home_Assistant_Integration/commit/7c75fc28e589e1d3d9fc0e1649a55569117de9ac))
+
 ## [4.3.0](https://github.com/OpenDisplay/Home_Assistant_Integration/compare/4.2.0...4.3.0) (2026-12-10)
 
 
