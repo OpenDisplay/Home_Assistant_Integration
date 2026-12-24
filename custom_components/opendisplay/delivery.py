@@ -169,6 +169,9 @@ class DeliveryManager:
         # and is cleared only by an entry reload, which rebuilds this manager.
         self._auth_paused: bool = False
 
+        # The upload the current drain works on. ``_pending_upload`` can be a newer
+        # one by the time the drain ends.
+        self._draining_upload: PendingUpload | None = None
         self._delivering: bool = False
         self._delivery_task: asyncio.Task[None] | None = None
         self._unsub_device_seen: CALLBACK_TYPE | None = None
@@ -300,8 +303,10 @@ class DeliveryManager:
 
     async def _deliver(self) -> None:
         """Open one connection and drain all pending slots in priority order."""
+        drained = False
         try:
             await self._drain_once()
+            drained = True
         except asyncio.CancelledError:
             raise
         except TimeoutError as err:
@@ -347,6 +352,11 @@ class DeliveryManager:
         finally:
             self._delivering = False
             self._delivery_task = None
+            self._draining_upload = None
+        # An upload queued during the drain found it running and started nothing.
+        # The device is still awake, so do not leave it for the next wake.
+        if drained and self._pending_upload is not None:
+            self.notify_device_seen("post-drain")
 
     async def _drain_once(self) -> None:
         """Run the connection + drain body (see `_deliver` for error handling)."""
@@ -363,7 +373,7 @@ class DeliveryManager:
             # Re-read pending state each invocation: if a WiFi attempt uploaded
             # then failed on resync, the BLE fallback re-runs this and must not
             # re-upload an already-delivered frame (``_drain_upload`` clears it).
-            pending = self._pending_upload
+            pending = self._draining_upload = self._pending_upload
             if pending is not None:
                 await self._drain_upload(device, pending)
             if self._pending_config_resync:
@@ -378,6 +388,7 @@ class DeliveryManager:
             ble_connection(self._address, "queued content delivery"),
             asyncio.timeout(DELIVERY_DEADLINE_S),
         ):
+            self._draining_upload = self._pending_upload
             await async_run_with_fallback(
                 self._hass,
                 self._entry,
@@ -400,14 +411,16 @@ class DeliveryManager:
             # declares differently: it can never be sent, so retrying is pointless.
             self._give_up_upload(upload, f"drive mode changed on the device: {err}")
             return
-        if upload.cancel_deadline:
-            upload.cancel_deadline()
-        self._pending_upload = None
+        self._clear_upload(upload)
         self._last_error = None
-        # Bump the image entity's timestamp to when the frame actually landed.
-        async_dispatcher_send(
-            self._hass, f"{SIGNAL_IMAGE_UPDATED}_{self._address}", upload.preview_jpeg
-        )
+        # Bump the image entity's timestamp to when the frame actually landed,
+        # unless the entity already shows a newer frame that is still queued.
+        if self._pending_upload is None:
+            async_dispatcher_send(
+                self._hass,
+                f"{SIGNAL_IMAGE_UPDATED}_{self._address}",
+                upload.preview_jpeg,
+            )
         self._fire_content_event(EVENT_CONTENT_DELIVERED, upload)
         self._notify_state()
         _LOGGER.info("%s: queued content delivered", self._address)
@@ -447,6 +460,20 @@ class DeliveryManager:
         if config_changed:  # the entities were built from the old config
             self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
+    @callback
+    def _clear_upload(self, slot: PendingUpload) -> None:
+        """Empty the queue and cancel the expiry timer, if ``slot`` is still queued.
+
+        A newer upload may have replaced it (and cancelled its timer) while it was
+        being sent; that one stays queued.
+        """
+        if self._pending_upload is not slot:
+            return
+        if slot.cancel_deadline:
+            slot.cancel_deadline()
+            slot.cancel_deadline = None
+        self._pending_upload = None
+
     # -- expiry -------------------------------------------------------------
 
     @callback
@@ -483,13 +510,12 @@ class DeliveryManager:
         Cancels the pending expiry timer, clears the slot, and fires the same
         ``content_expired`` event as time-based expiry — the payload's
         ``attempts == MAX_DELIVERY_ATTEMPTS`` distinguishes this cause, and the
-        entity's ``last_error`` reads ``"failed"`` rather than ``"expired"``.
+        entity's ``last_error`` reads ``"failed"`` rather than ``"expired"``,
+        unless a newer upload is queued: the error is not about that one.
         """
-        if slot.cancel_deadline:
-            slot.cancel_deadline()
-            slot.cancel_deadline = None
-        self._pending_upload = None
-        self._last_error = "failed"
+        self._clear_upload(slot)
+        if self._pending_upload is None:
+            self._last_error = "failed"
         _LOGGER.error(
             "%s: giving up queued content after %s failed delivery attempts (%s)",
             self._address,
@@ -521,10 +547,18 @@ class DeliveryManager:
 
         After ``MAX_DELIVERY_ATTEMPTS`` failures the upload is given up and
         dropped (``_give_up_upload``) so a frame that can never be delivered does
-        not retry on every wake until ``queue_timeout``.
+        not retry on every wake until ``queue_timeout``. An upload queued while
+        an older one was being sent was not tried, so nothing is held against it.
         """
         upload = self._pending_upload
         if upload is not None:
+            if upload is not self._draining_upload:
+                _LOGGER.debug(
+                    "%s: delivery of replaced content failed (%s)",
+                    self._address,
+                    reason,
+                )
+                return
             upload.attempts += 1
             if upload.attempts >= MAX_DELIVERY_ATTEMPTS:
                 self._give_up_upload(upload, reason)

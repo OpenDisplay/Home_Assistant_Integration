@@ -13,8 +13,9 @@ import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from opendisplay import (
     AuthenticationFailedError,
@@ -39,6 +40,7 @@ from custom_components.opendisplay.const import (
     CONF_ENCRYPTION_KEY,
     EVENT_CONTENT_DELIVERED,
     EVENT_CONTENT_EXPIRED,
+    SIGNAL_IMAGE_UPDATED,
 )
 from custom_components.opendisplay.delivery import DeliveryManager
 
@@ -530,6 +532,110 @@ async def test_shutdown_detaches_from_wakes_and_cancels_the_expiry(
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=25))
     await hass.async_block_till_done()
     assert not expired
+
+
+# --- content queued while older content is being sent -----------------------
+
+OLD_FRAME = (b"old", None, object())
+NEW_FRAME = (b"new", None, object())
+
+
+def _device_overtaken_by_new_content(
+    manager: DeliveryManager, error: Exception | None = None
+) -> MagicMock:
+    """Return a device that gets a newer frame queued while it takes the first one.
+
+    The first send then ends with ``error``, if any; later ones succeed.
+    """
+    device = _uploading_device()
+
+    async def _send(*_args, **_kwargs) -> None:
+        if device.upload_prepared_image.await_count == 1:
+            _submit(manager, "new", prepared=NEW_FRAME, preview_jpeg=b"new jpeg")
+            if error is not None:
+                raise error
+
+    device.upload_prepared_image.side_effect = _send
+    return device
+
+
+def _sent_frames(device: MagicMock) -> list:
+    """Return the prepared frames the device was sent, oldest first."""
+    return [call.args[0] for call in device.upload_prepared_image.await_args_list]
+
+
+async def test_content_queued_during_a_drain_is_delivered_after_it(
+    hass: HomeAssistant, manager: DeliveryManager
+) -> None:
+    """Finishing the older frame neither drops nor hides the newer one."""
+    delivered = async_capture_events(hass, EVENT_CONTENT_DELIVERED)
+    expired = async_capture_events(hass, EVENT_CONTENT_EXPIRED)
+    previews: list[bytes] = []
+
+    @callback
+    def _capture(jpeg: bytes) -> None:
+        previews.append(jpeg)
+
+    async_dispatcher_connect(hass, f"{SIGNAL_IMAGE_UPDATED}_{ADDRESS}", _capture)
+    device = _device_overtaken_by_new_content(manager)
+
+    with connects_to(device):
+        _submit(manager, "old", prepared=OLD_FRAME, preview_jpeg=b"old jpeg")
+        manager.notify_device_seen()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _sent_frames(device) == [OLD_FRAME, NEW_FRAME]
+    assert [event.data["device_id"] for event in delivered] == ["old", "new"]
+    assert manager.state.pending is False
+    assert manager.state.last_error is None
+    # Once the newer frame is on show, the older one never comes back.
+    assert previews == [b"old jpeg", b"new jpeg", b"new jpeg"]
+
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=25))
+    await hass.async_block_till_done()
+    assert not expired
+
+
+async def test_a_failed_drain_is_not_counted_against_newer_content(
+    hass: HomeAssistant, manager: DeliveryManager
+) -> None:
+    """The newer frame was never tried, so it keeps its full retry budget."""
+    device = _device_overtaken_by_new_content(manager, BLEConnectionError("dropped"))
+
+    with connects_to(device):
+        _submit(manager, "old", prepared=OLD_FRAME)
+        manager.notify_device_seen()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert manager.state.pending is True
+        assert manager.state.attempts == 0
+        assert manager.state.last_error is None
+
+        manager.notify_device_seen()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _sent_frames(device) == [OLD_FRAME, NEW_FRAME]
+    assert manager.state.pending is False
+
+
+async def test_giving_up_older_content_keeps_the_newer(
+    hass: HomeAssistant, manager: DeliveryManager
+) -> None:
+    """An older frame the tag can no longer take does not cost the newer one."""
+    delivered = async_capture_events(hass, EVENT_CONTENT_DELIVERED)
+    expired = async_capture_events(hass, EVENT_CONTENT_EXPIRED)
+    device = _device_overtaken_by_new_content(manager, ValueError("mode is gone"))
+
+    with connects_to(device):
+        _submit(manager, "old", prepared=OLD_FRAME)
+        manager.notify_device_seen()
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert _sent_frames(device) == [OLD_FRAME, NEW_FRAME]
+    assert [event.data["device_id"] for event in expired] == ["old"]
+    assert [event.data["device_id"] for event in delivered] == ["new"]
+    assert manager.state.pending is False
+    assert manager.state.last_error is None
 
 
 # --- what reaches the library ----------------------------------------------
