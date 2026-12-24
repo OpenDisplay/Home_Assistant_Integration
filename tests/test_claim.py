@@ -15,7 +15,10 @@ from homeassistant.components.repairs import DOMAIN as REPAIRS_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import (
+    EVENT_DATA_ENTRY_FLOW_PROGRESSED,
+    FlowResultType,
+)
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
@@ -26,7 +29,7 @@ from opendisplay.sec2.errors import Sec2Error
 from opendisplay.sec2.keystore import PendingClaim, owner_slot
 from opendisplay.sec2.wire import Eligibility, SecState, SecStatus
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant.components.repairs import (
     process_repair_fix_flow,
     start_repair_fix_flow,
@@ -68,6 +71,7 @@ class _World:
         self.drawn = asyncio.Event()  # the display has drawn its code
         self.drawn.set()
         self.start_error: Exception | None = None
+        self.link_error: Exception | None = None  # the link or the time is gone
         self.code_error: Exception | None = None  # what the next code ends in
         self.lose_answer = False  # the display takes the key, but its answer is lost
         self.remaining = 170.4
@@ -140,6 +144,10 @@ class _World:
                 await world.drawn.wait()
                 if world.start_error is not None:
                     raise world.start_error
+
+            def check_active(self) -> None:
+                if world.link_error is not None:
+                    raise world.link_error
 
             async def submit(self, code: str) -> bool:
                 if not re.fullmatch(r"[0-9]{3} ?[0-9]{3}", code):
@@ -388,29 +396,47 @@ async def test_a_claim_that_ends_early_says_why_and_can_be_repeated(
     assert (await _claim(hass, result))["step_id"] == "claim_code"
 
 
-async def test_the_countdown_ends_a_claim_that_nobody_finishes(
-    hass: HomeAssistant, world: _World
+LOST = (BLEConnectionError("gone"), 100, "claim_lost")
+OVER = (BLETimeoutError("Claim deadline expired"), 0, "claim_timeout")
+
+
+@pytest.mark.parametrize(("error", "remaining", "shown"), [LOST, OVER])
+async def test_a_claim_ends_at_once_while_it_waits_for_the_code(
+    hass: HomeAssistant,
+    world: _World,
+    error: Exception,
+    remaining: float,
+    shown: str,
 ) -> None:
-    """The link is free once the time is up, also with the dialog still open."""
-    world.remaining = 0.01
+    """The display is free again, and the open dialog fetches the reason by itself."""
     result = await _claim(hass)
+    assert result["step_id"] == "claim_code"
+    changes = async_capture_events(hass, EVENT_DATA_ENTRY_FLOW_PROGRESSED)
+
+    world.link_error, world.remaining = error, remaining
     await _until(lambda: _let_go(world))
+    await _until(lambda: bool(changes))
 
-    result = await _step(hass, result, {"code": CODE})
-
+    assert [event.data["flow_id"] for event in changes] == [result["flow_id"]]
+    result = await _step(hass, result)
     assert result["step_id"] == "claim_start"
-    assert result["errors"] == {"base": "claim_timeout"}
+    assert result["errors"] == {"base": shown}
     assert world.key is None
 
 
-async def test_a_code_typed_just_after_the_countdown_does_not_count(
-    hass: HomeAssistant, world: _World
+@pytest.mark.parametrize(("error", "remaining", "shown"), [LOST, OVER])
+async def test_a_code_typed_just_after_the_end_does_not_count(
+    hass: HomeAssistant,
+    world: _World,
+    error: Exception,
+    remaining: float,
+    shown: str,
 ) -> None:
     """The link is still being closed: the dialog waits for the end and says it is over."""
-    result = await _discover(hass)
-    world.remaining, world.closing = 0.01, False
+    result = await _claim(hass)
+    world.closing = False
     world.may_close.clear()
-    result = await _claim(hass, result)
+    world.link_error, world.remaining = error, remaining
     await _until(lambda: world.closing)
 
     late = hass.async_create_task(_step(hass, result, {"code": CODE}))
@@ -420,7 +446,7 @@ async def test_a_code_typed_just_after_the_countdown_does_not_count(
 
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "claim_start"
-    assert result["errors"] == {"base": "claim_timeout"}
+    assert result["errors"] == {"base": shown}
 
 
 @pytest.mark.parametrize("in_range", [True, False])

@@ -7,9 +7,10 @@ belongs to this Home Assistant. py-opendisplay runs the claim and its countdown 
 seconds, which starts with the click.
 
 One task holds the display's Bluetooth link for the whole claim (``_async_claim_run``); the
-dialog only hands it the code. Closing the dialog or stopping Home Assistant cancels the
-task, which closes the link. The dialog of a discovered display stays alive when it is
-closed, so there the countdown ends the claim.
+dialog only hands it the code. A lost link or the end of the countdown ends the claim at
+once, and an open dialog shows that by itself. Closing the dialog or stopping Home
+Assistant cancels the task, which closes the link. The dialog of a discovered display stays
+alive when it is closed, so there the countdown ends the claim.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ _LOGGER = logging.getLogger(__name__)
 CONF_CODE = "code"
 _PURPOSE = "claim"
 _TRIES = 3
+_CHECK_S = 0.5  # how often to look at the link while the user types
 # These end the dialog. After any other end of a claim the user can start again.
 _FINAL = ("already_claimed", "claim_update_first", "claim_impossible")
 
@@ -169,8 +171,7 @@ class ClaimSteps(FlowHandler):
         if user_input is not None and self._claim_code is not None:
             code, self._claim_code = self._claim_code, None
             self._claim_turn.clear()
-            if not code.done():  # else the countdown has just ended the claim
-                code.set_result(user_input[CONF_CODE].strip())
+            code.set_result(user_input[CONF_CODE].strip())
         await self._claim_turn.wait()
 
         if self._claim_code is not None:
@@ -220,8 +221,11 @@ class ClaimSteps(FlowHandler):
         except Exception:
             _LOGGER.exception("%s: unexpected error in a claim", self._claim_address)
         finally:
+            asked = self._claim_code is not None
             self._claim_code, self._claim_error = None, error
             self._claim_turn.set()
+            if asked:  # the form for the code is open: let the dialog show the end
+                self.async_notify_flow_changed()
 
     async def _async_claim_connect(self, selected: float) -> str | None:
         """Claim the display on one link; return None once it is ours, else why not."""
@@ -264,12 +268,13 @@ class ClaimSteps(FlowHandler):
     async def _async_claim_codes(self, flow: ClaimFlow) -> None:
         """Hand the user's codes to the claim until one fits; the third wrong one raises."""
         while True:
-            self._claim_code = self.hass.loop.create_future()
+            code = self._claim_code = self.hass.loop.create_future()
             self._claim_turn.set()
-            async with asyncio.timeout(flow.remaining):
-                code = await self._claim_code
+            while not code.done():
+                flow.check_active()  # raises when the link is lost or the time is up
+                await asyncio.wait((code,), timeout=_CHECK_S)
             try:
-                if await flow.submit(code):
+                if await flow.submit(code.result()):
                     return
                 self._claim_error = "wrong_code"
             except InvalidClaimCode:
