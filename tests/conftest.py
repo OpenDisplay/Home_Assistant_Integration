@@ -18,7 +18,7 @@ from pytest_homeassistant.components.bluetooth import (
 )
 from pytest_homeassistant.typing import RecorderInstanceContextManager
 
-from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS
+from custom_components.opendisplay import BASE_PLATFORMS, FLEX_PLATFORMS, ble_lock
 from custom_components.opendisplay.const import CONF_ENCRYPTION_KEY, DOMAIN
 
 from . import (
@@ -59,6 +59,16 @@ _BLE_DEVICE_NAMESPACES = (
 @pytest.fixture(autouse=True)
 def mock_bluetooth(enable_bluetooth: None) -> None:
     """Auto mock bluetooth."""
+
+
+@pytest.fixture(autouse=True)
+def fresh_ble_locks() -> None:
+    """Forget the locks of earlier tests.
+
+    A lock that was waited for is bound to its test's event loop, and it stays in
+    the registry until the garbage collector frees that test's config entry.
+    """
+    ble_lock._LOCKS.clear()
 
 
 # manifest.json depends on recorder (services.py reads history for plot

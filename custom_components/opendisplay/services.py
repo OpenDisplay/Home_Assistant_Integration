@@ -60,7 +60,6 @@ from opendisplay import (
     NfcRecordType,
     NfcWriteError,
     OpenDisplayError,
-    PartialState,
     RefreshMode,
     Rotation,
     Sec2KeyRequiredError,
@@ -79,6 +78,7 @@ from .delivery import (
     DeliveryReceipt,
     PreparedFrame,
     async_send_prepared,
+    next_upload_order,
 )
 from .drive import resolve_drive_mode
 from .repairs import async_display_lost_settings, async_display_needs_migration
@@ -672,6 +672,7 @@ async def _async_send_image(
     entry: OpenDisplayConfigEntry,
     img: PILImage.Image,
     *,
+    order: int,
     device_id: str | None = None,
     dither_mode: DitherMode,
     refresh_mode: RefreshMode,
@@ -687,10 +688,13 @@ async def _async_send_image(
 
     Returns a receipt describing whether the frame was delivered immediately or
     queued (for a sleeping device). Non-sleepy devices always deliver live and
-    keep the original strict-failure behavior. A dry run only updates the
-    preview with the dithered frame. With ``drive_mode`` the frame is encoded
-    for and sent in that mode of the device's config; ``tone`` and
-    ``refine_dithering`` do not apply to it (see _check_drive_mode_options).
+    keep the original strict-failure behavior. ``order`` is the number the
+    service call took when it was accepted (next_upload_order): once a newer
+    picture is on the panel, or queued when this one fails, this one is
+    superseded and dropped. A dry run only updates the preview with the dithered
+    frame. With ``drive_mode`` the frame is encoded for and sent in that mode of
+    the device's config; ``tone`` and ``refine_dithering`` do not apply to it (see
+    _check_drive_mode_options).
     """
     # Split the upload into its heavy CPU half and its BLE-I/O half. The CPU
     # work (rotate + fit + dither + encode + zlib on a full frame) is offloaded
@@ -760,43 +764,32 @@ async def _async_send_image(
             translation_placeholders={"name": entry.title},
         )
 
-    # Partial refreshes diff against the entry's tracked frame; full/fast
-    # refreshes re-baseline the panel, so start a fresh state that this upload
-    # seeds (etag + frame) for the next partial. The library handles all
-    # fallbacks (unsupported panel, etag mismatch, firmware NACK) and expands
-    # the region to the full frame on panels that require it
-    # (partial_update_support=2, see OpenDisplay/Firmware#80).
     runtime = entry.runtime_data
-    # A drive mode keeps the state: one that draws on a rectangle or holds
-    # unchanged pixels diffs against the frame it records (py-opendisplay
-    # show_prepared), and the library tells the two kinds of frame apart.
-    if drive_mode is None and refresh_mode is not RefreshMode.PARTIAL:
-        runtime.partial_state = PartialState()
-    state = runtime.partial_state
-
     # The preview JPEG (built with the frame above) lets a queued frame show on
     # the image entity immediately (D6), not only after a successful delivery.
 
     profile = runtime.sleep_profile
     manager = runtime.delivery
-    sleepy = manager is not None and profile.is_sleepy
-    order = manager.next_order() if manager is not None else 0
+    assert manager is not None
+    sleepy = profile.is_sleepy
 
     def _queue() -> DeliveryReceipt:
-        assert manager is not None
         return manager.submit_upload(
             prepared=prepared,
             refresh_mode=refresh_mode,
-            partial_state=state,
             preview_jpeg=jpeg,
             device_id=device_id,
             order=order,
         )
 
     async def _upload(device: Device) -> None:
+        # A newer picture was delivered while this one was drawn or waited for the
+        # link, or this one was sent over WiFi before that connection failed.
+        if manager.delivered_order >= order:
+            return
         try:
             await async_send_prepared(
-                device, prepared, refresh_mode=refresh_mode, state=state
+                device, prepared, refresh_mode=refresh_mode, runtime=runtime
             )
         except (
             ValueError
@@ -806,6 +799,7 @@ async def _async_send_image(
                 translation_key="drive_mode_changed",
                 translation_placeholders={"drive_mode": str(drive_mode)},
             ) from err
+        manager.upload_delivered(order, jpeg)
 
     # Freshness gate: a probably-asleep tag will not usually answer a live
     # connect. Instead of queuing blind, spend one short connect attempt (the
@@ -837,6 +831,8 @@ async def _async_send_image(
             connect_deadline=connect_deadline,
         )
     except _DeviceUnavailable:
+        if manager.delivered_order == order:  # only the disconnect failed
+            return DeliveryReceipt(status="delivered", expires_at=None)
         # The device was dark, dropped, or refused the link; defer.
         receipt = _queue()
         if probing:
@@ -848,17 +844,14 @@ async def _async_send_image(
                 runtime.coordinator.data.last_seen if runtime.coordinator.data else None
             )
             if not profile.probably_asleep(last_seen):
-                assert manager is not None
                 manager.notify_device_seen("post-probe")
         return receipt
 
-    if manager is not None and not manager.supersede_upload(order):
-        # A newer frame was queued during this upload. The image entity already
-        # shows it, and the tag is still awake to take it.
+    status = "superseded" if manager.delivered_order > order else "delivered"
+    if manager.state.pending:
+        # A newer frame was queued during this upload; the tag is still awake.
         manager.notify_device_seen("post-upload")
-        return DeliveryReceipt(status="delivered", expires_at=None)
-    async_dispatcher_send(hass, f"{SIGNAL_IMAGE_UPDATED}_{entry.unique_id}", jpeg)
-    return DeliveryReceipt(status="delivered", expires_at=None)
+    return DeliveryReceipt(status=status, expires_at=None)
 
 
 def _receipt_response(receipt: DeliveryReceipt) -> ServiceResponse:
@@ -873,6 +866,7 @@ def _receipt_response(receipt: DeliveryReceipt) -> ServiceResponse:
 
 async def _async_upload_image(call: ServiceCall) -> ServiceResponse:
     """Handle the upload_image service call."""
+    order = next_upload_order()  # before any await: the newest call wins
     entry = _get_entry_for_device(call)
 
     device_id: str = call.data[ATTR_DEVICE_ID]
@@ -931,6 +925,7 @@ async def _async_upload_image(call: ServiceCall) -> ServiceResponse:
             call.hass,
             entry,
             pil_image,
+            order=order,
             device_id=device_id,
             dither_mode=dither_mode,
             refresh_mode=refresh_mode,
@@ -1050,6 +1045,7 @@ async def _get_device_ids_from_area(hass: HomeAssistant, area_id: str) -> list[s
 
 async def _async_drawcustom(call: ServiceCall) -> ServiceResponse:
     """Handle the drawcustom service call."""
+    order = next_upload_order()  # before any await: the newest call wins
     hass = call.hass
 
     device_ids: list[str] = list(call.data["device_id"])
@@ -1075,7 +1071,9 @@ async def _async_drawcustom(call: ServiceCall) -> ServiceResponse:
     results: dict[str, Any] = {}
     for device_id in unique_ids:
         try:
-            receipt = await _drawcustom_for_device(hass, device_id, call, icon_sets)
+            receipt = await _drawcustom_for_device(
+                hass, device_id, call, icon_sets, order
+            )
         except (HomeAssistantError, ServiceValidationError) as err:
             errors.append(f"{device_id}: {err}")
         else:
@@ -1089,13 +1087,17 @@ async def _async_drawcustom(call: ServiceCall) -> ServiceResponse:
         )
 
     # Summarize across all targets: any queued device makes the batch "queued"
-    # (with the soonest expiry); otherwise the status all share, or delivered.
+    # (with the soonest expiry), then any superseded one makes it "superseded";
+    # otherwise delivered (or dry_run).
     queued = [r for r in receipts if r.status == "queued" and r.expires_at is not None]
     if queued:
         status = "queued"
         expires_epoch: float | None = min(r.expires_at for r in queued)  # type: ignore[type-var]
-    elif len({r.status for r in receipts}) == 1:
-        status = receipts[0].status
+    elif any(r.status == "superseded" for r in receipts):
+        status = "superseded"
+        expires_epoch = None
+    elif receipts and all(r.status == "dry_run" for r in receipts):
+        status = "dry_run"
         expires_epoch = None
     else:
         status = "delivered"
@@ -1177,6 +1179,7 @@ async def _drawcustom_for_device(
     device_id: str,
     call: ServiceCall,
     icon_sets: dict[str, IconSet],
+    order: int,
 ) -> DeliveryReceipt:
     entry = _get_entry_for_device_id(hass, device_id)
     drive_mode = resolve_drive_mode(entry.runtime_data, call.data.get(ATTR_DRIVE_MODE))
@@ -1231,6 +1234,7 @@ async def _drawcustom_for_device(
         hass,
         entry,
         img,
+        order=order,
         device_id=device_id,
         dither_mode=dither_mode,
         refresh_mode=refresh_mode,

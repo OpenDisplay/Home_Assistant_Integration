@@ -42,7 +42,7 @@ from custom_components.opendisplay.const import (
     EVENT_CONTENT_EXPIRED,
     SIGNAL_IMAGE_UPDATED,
 )
-from custom_components.opendisplay.delivery import DeliveryManager
+from custom_components.opendisplay.delivery import DeliveryManager, next_upload_order
 
 from . import (
     TEST_ADDRESS as ADDRESS,
@@ -91,9 +91,9 @@ def _submit(mgr: DeliveryManager, device_id: str = "dev1", **overrides):
     kwargs = {
         "prepared": (b"img", None, object()),
         "refresh_mode": RefreshMode.FULL,
-        "partial_state": MagicMock(),
         "preview_jpeg": b"jpeg",
         "device_id": device_id,
+        "order": next_upload_order(),
     }
     kwargs.update(overrides)
     return mgr.submit_upload(**kwargs)
@@ -638,24 +638,41 @@ async def test_giving_up_older_content_keeps_the_newer(
     assert manager.state.last_error is None
 
 
+async def test_nothing_starts_a_delivery_after_shutdown(
+    hass: HomeAssistant, manager: DeliveryManager
+) -> None:
+    """A service call that outlives the entry cannot reopen the link through it."""
+    device = _uploading_device()
+    _submit(manager)
+    await manager.async_shutdown()
+
+    with connects_to(device):
+        manager.notify_device_seen("post-upload")
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    device.upload_prepared_image.assert_not_awaited()
+
+
 # --- what reaches the library ----------------------------------------------
 
 
-async def test_drain_passes_state_and_refresh_mode(manager: DeliveryManager) -> None:
-    """The queued refresh mode and partial state reach upload_prepared_image.
+async def test_drain_passes_state_and_refresh_mode(
+    entry: MockConfigEntry, manager: DeliveryManager
+) -> None:
+    """The queued refresh mode and the tag's partial state reach upload_prepared_image.
 
     py-opendisplay keeps the upload_prepared_image(prepared, refresh_mode=,
     state=) contract for pipe-partial, so this guards that the wake path keeps
     threading both through.
     """
     device = _uploading_device()
-    sentinel_state = MagicMock()
+    state = entry.runtime_data.partial_state
     with connects_to(device):
-        _submit(manager, refresh_mode=RefreshMode.PARTIAL, partial_state=sentinel_state)
+        _submit(manager, refresh_mode=RefreshMode.PARTIAL)
         await manager._deliver()
 
     call = device.upload_prepared_image.await_args
-    assert call.kwargs["state"] is sentinel_state
+    assert call.kwargs["state"] is state
     assert call.kwargs["refresh_mode"] is RefreshMode.PARTIAL
 
 
@@ -750,22 +767,22 @@ def _drive_frame(mode_name: str = "colour16") -> DriveModeImage:
 
 
 async def test_a_queued_drive_mode_frame_is_sent_in_its_mode(
-    hass: HomeAssistant, manager: DeliveryManager
+    hass: HomeAssistant, entry: MockConfigEntry, manager: DeliveryManager
 ) -> None:
     """On the wake, a drive-mode frame goes through display.show_prepared."""
     delivered = async_capture_events(hass, EVENT_CONTENT_DELIVERED)
     device = _uploading_device()
     device.display.show_prepared = AsyncMock(return_value=25)
-    sentinel_state = MagicMock()
+    state = entry.runtime_data.partial_state
     frame = _drive_frame()
     with connects_to(device):
-        _submit(manager, prepared=frame, partial_state=sentinel_state)
+        _submit(manager, prepared=frame)
         await manager._deliver()
     await hass.async_block_till_done()
 
     device.display.show_prepared.assert_awaited_once()
     assert device.display.show_prepared.await_args.args[0] is frame
-    assert device.display.show_prepared.await_args.kwargs["state"] is sentinel_state
+    assert device.display.show_prepared.await_args.kwargs["state"] is state
     device.upload_prepared_image.assert_not_awaited()
     assert manager.state.pending is False
     assert len(delivered) == 1

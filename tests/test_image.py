@@ -14,7 +14,7 @@ from custom_components.opendisplay.const import (
     SIGNAL_IMAGE_UPDATED,
     SIGNAL_PENDING_STATE,
 )
-from custom_components.opendisplay.delivery import DeliverySnapshot
+from custom_components.opendisplay.delivery import DeliverySnapshot, next_upload_order
 
 from . import TEST_ADDRESS
 
@@ -98,7 +98,7 @@ async def test_queued_frame_is_marked_pending(
     mock_config_entry.runtime_data.delivery.submit_upload(
         prepared=(b"frame", None, MagicMock()),
         refresh_mode=MagicMock(),
-        partial_state=MagicMock(),
+        order=next_upload_order(),
         preview_jpeg=JPEG,
         device_id=None,
     )
