@@ -104,6 +104,16 @@ def _sht40_descriptions(
 
 _BATTERY_POWER_MODES = {PowerMode.BATTERY, PowerMode.SOLAR}
 
+
+def _battery_mv(upd: OpenDisplayUpdate) -> int | None:
+    """Return the battery voltage, or None while the display has no reading.
+
+    The firmware sends 0 when it cannot measure the battery, for example on a
+    board that does not connect it to an ADC pin.
+    """
+    return upd.advertisement.battery_mv or None
+
+
 _BATTERY_VOLTAGE_DESCRIPTION = OpenDisplaySensorEntityDescription(
     key="battery_voltage",
     translation_key="battery_voltage",
@@ -112,7 +122,7 @@ _BATTERY_VOLTAGE_DESCRIPTION = OpenDisplaySensorEntityDescription(
     state_class=SensorStateClass.MEASUREMENT,
     entity_category=EntityCategory.DIAGNOSTIC,
     entity_registry_enabled_default=False,
-    value_fn=lambda upd: upd.advertisement.battery_mv,
+    value_fn=_battery_mv,
 )
 
 _RSSI_DESCRIPTION = OpenDisplaySensorEntityDescription(
@@ -159,6 +169,13 @@ async def async_setup_entry(
 
     if power_config.power_mode_enum in _BATTERY_POWER_MODES:
         capacity_estimator = power_config.capacity_estimator or CapacityEstimator.LI_ION
+
+        def _battery_percent(upd: OpenDisplayUpdate) -> int | None:
+            voltage = _battery_mv(upd)
+            if voltage is None:
+                return None
+            return voltage_to_percent(voltage, capacity_estimator)
+
         descriptions += [
             _BATTERY_VOLTAGE_DESCRIPTION,
             OpenDisplaySensorEntityDescription(
@@ -167,9 +184,7 @@ async def async_setup_entry(
                 native_unit_of_measurement=PERCENTAGE,
                 state_class=SensorStateClass.MEASUREMENT,
                 entity_category=EntityCategory.DIAGNOSTIC,
-                value_fn=lambda upd: voltage_to_percent(
-                    upd.advertisement.battery_mv, capacity_estimator
-                ),
+                value_fn=_battery_percent,
             ),
         ]
 
