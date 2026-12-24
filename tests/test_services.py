@@ -46,6 +46,7 @@ from custom_components.opendisplay.const import (
     EVENT_CONTENT_EXPIRED,
     SIGNAL_IMAGE_UPDATED,
 )
+from custom_components.opendisplay.delivery import MAX_DELIVERY_ATTEMPTS
 from custom_components.opendisplay.repairs import (
     needs_migration_issue_id,
     settings_lost_issue_id,
@@ -1556,9 +1557,13 @@ def _expiry_timers(hass: HomeAssistant) -> int:
     )
 
 
-async def _wake(hass: HomeAssistant) -> None:
-    """Let the tag advertise, which starts the delivery of queued content."""
-    inject_bluetooth_service_info(hass, make_v1_service_info())
+async def _wake(hass: HomeAssistant, loop_counter: int = 0x11) -> None:
+    """Let the tag advertise, which starts the delivery of queued content.
+
+    Home Assistant drops a repeated advertisement, so a second wake needs another
+    ``loop_counter``.
+    """
+    inject_bluetooth_service_info(hass, make_v1_service_info(loop_counter=loop_counter))
     await _settle(hass)
 
 
@@ -1686,14 +1691,43 @@ async def test_a_slow_older_call_does_not_fail_after_a_newer_picture(
 
 
 @sleepy_tag
-@pytest.mark.parametrize("held_up_by", ["drawing", "connecting"])
+async def test_older_calls_dropped_before_connecting_leave_the_queue_alone(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_opendisplay_connect: MagicMock,
+) -> None:
+    """They do not know that the tag is awake, so they cost the newer one no attempt."""
+    await _wake(hass)
+    connections = mock_opendisplay_connect.call_count
+    mock_upload_device.__aenter__.side_effect = BLEConnectionError("asleep")
+    with _slow_rendering_of("black") as (drawing, draw):
+        older = [
+            hass.async_create_task(_draw(hass, mock_config_entry, "black"))
+            for _ in range(MAX_DELIVERY_ATTEMPTS)
+        ]
+        await drawing.wait()
+        await _draw_unprobed(hass, mock_config_entry, "white")
+        draw.set()
+        assert {(await call)["status"] for call in older} == {"superseded"}
+    await _settle(hass)
+    assert mock_opendisplay_connect.call_count == connections
+    assert mock_config_entry.runtime_data.delivery.state.attempts == 0
+    assert _update_pending(hass) == STATE_ON
+
+    mock_upload_device.__aenter__.side_effect = None
+    await _wake(hass, loop_counter=0x21)
+    assert _sent(mock_upload_device) == ["white"]
+    assert _update_pending(hass) == STATE_OFF
+
+
+@sleepy_tag
 async def test_an_older_picture_is_not_sent_once_a_newer_one_is_queued(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
     mock_upload_device: MagicMock,
-    held_up_by: str,
 ) -> None:
-    """Only the newer picture is sent, and at once: the tag is awake."""
+    """Only the newer picture is sent, and at once: the tag has just connected."""
     await _wake(hass)
     connecting, connect = asyncio.Event(), asyncio.Event()
 
@@ -1703,16 +1737,11 @@ async def test_an_older_picture_is_not_sent_once_a_newer_one_is_queued(
         return mock_upload_device
 
     mock_upload_device.__aenter__.side_effect = _connect
-    with _slow_rendering_of("black") as (drawing, draw):
-        older = hass.async_create_task(_draw(hass, mock_config_entry, "black"))
-        await drawing.wait()
-        if held_up_by == "connecting":
-            draw.set()
-            await connecting.wait()
-        newer = await _draw_unprobed(hass, mock_config_entry, "white")
-        draw.set()
-        connect.set()
-        assert (await older)["status"] == "superseded"
+    older = hass.async_create_task(_draw(hass, mock_config_entry, "black"))
+    await connecting.wait()
+    newer = await _draw_unprobed(hass, mock_config_entry, "white")
+    connect.set()
+    assert (await older)["status"] == "superseded"
 
     assert newer["status"] == "queued"
     await _settle(hass)

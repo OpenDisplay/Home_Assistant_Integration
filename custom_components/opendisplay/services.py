@@ -800,6 +800,9 @@ async def _async_send_image(
             ) from err
         manager.upload_delivered(order, jpeg)
 
+    if manager.is_obsolete(order):
+        return DeliveryReceipt(status="superseded", expires_at=None)
+
     # Freshness gate: a probably-asleep tag will not usually answer a live
     # connect. Instead of queuing blind, spend one short connect attempt (the
     # "probe") in case the tag is actually awake: its wake adverts may have
@@ -816,20 +819,19 @@ async def _async_send_image(
             runtime.coordinator.data.last_seen if runtime.coordinator.data else None
         )
         if profile.probably_asleep(last_seen):
-            if not profile.probe_before_queue or manager.is_obsolete(order):
+            if not profile.probe_before_queue:
                 return _queue()
             probing = True
             connect_deadline = PROBE_CONNECT_DEADLINE_S
 
     try:
-        if not manager.is_obsolete(order):
-            await _async_connect_and_run(
-                hass,
-                entry,
-                _upload,
-                reraise_ble=sleepy,
-                connect_deadline=connect_deadline,
-            )
+        await _async_connect_and_run(
+            hass,
+            entry,
+            _upload,
+            reraise_ble=sleepy,
+            connect_deadline=connect_deadline,
+        )
     except _DeviceUnavailable:
         if manager.delivered_order == order:  # only the disconnect failed
             return DeliveryReceipt(status="delivered", expires_at=None)
@@ -849,7 +851,7 @@ async def _async_send_image(
 
     status = "delivered" if manager.delivered_order == order else "superseded"
     if manager.state.pending:
-        # A newer frame was queued in the meantime; the tag is still awake.
+        # A newer frame was queued during this connection; the tag is still awake.
         manager.notify_device_seen("post-upload")
     return DeliveryReceipt(status=status, expires_at=None)
 
