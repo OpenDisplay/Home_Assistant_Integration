@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from opendisplay.models.enums import ICType
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -174,14 +175,22 @@ async def test_from_entry_reads_the_device_power_config(
     assert profile.deep_sleep_enabled is True
 
 
-@pytest.mark.parametrize("device_config", [make_solar_device_config()])
 @pytest.mark.parametrize(
-    ("firmware_version", "sleepy"),
+    ("device_config", "firmware_version", "sleepy"),
     [
-        ({"major": 2, "minor": 26, "patch": 0, "sha": ""}, False),
-        ({"major": 3, "minor": 4, "patch": 1, "sha": ""}, False),
-        ({"major": 3, "minor": 5, "patch": 0, "sha": ""}, True),
-        ({"major": 4, "minor": 0, "patch": 0, "sha": ""}, True),
+        (
+            make_solar_device_config(ic_type),
+            {"major": major, "minor": minor, "patch": 0, "sha": ""},
+            sleepy,
+        )
+        for ic_type, major, minor, sleepy in (
+            (ICType.ESP32_S3, 2, 26, False),
+            (ICType.ESP32_S3, 3, 5, False),
+            (ICType.ESP32_S3, 3, 6, True),
+            (ICType.ESP32_C6, 4, 0, True),
+            (ICType.NRF52840, 3, 6, False),
+            (ICType.EFR32BG22, 3, 6, False),
+        )
     ],
 )
 async def test_from_entry_asks_the_firmware_about_solar_power(
@@ -189,21 +198,21 @@ async def test_from_entry_asks_the_firmware_about_solar_power(
     setup_entry: Callable[[], Awaitable[None]],
     sleepy: bool,
 ) -> None:
-    """A solar display with older firmware is always awake, so it is no sleeper."""
+    """With older firmware, and on other boards than ESP32, it is always awake."""
     await setup_entry()
 
     assert mock_config_entry.runtime_data.sleep_profile.is_sleepy is sleepy
 
 
 @pytest.mark.parametrize(
-    "firmware_version", [{"major": 3, "minor": 5, "patch": 0, "sha": ""}]
+    "firmware_version", [{"major": 3, "minor": 6, "patch": 0, "sha": ""}]
 )
 @pytest.mark.parametrize(
     ("device_config", "minor", "reloads"),
     [
-        (make_solar_device_config(), 4, 1),
-        (make_solar_device_config(), 6, 0),
-        (make_sleepy_device_config(), 4, 0),
+        (make_solar_device_config(), 5, 1),
+        (make_solar_device_config(), 7, 0),
+        (make_sleepy_device_config(), 5, 0),
     ],
 )
 async def test_a_resync_reloads_when_the_firmware_it_finds_sleeps_differently(

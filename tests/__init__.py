@@ -303,10 +303,14 @@ def make_sleepy_device_config() -> GlobalConfig:
     )
 
 
-def make_solar_device_config() -> GlobalConfig:
+def make_solar_device_config(ic_type: ICType = ICType.ESP32_S3) -> GlobalConfig:
     """Return the config of make_sleepy_device_config with a solar cell as supply."""
     config = make_sleepy_device_config()
-    return replace(config, power=replace(config.power, power_mode=PowerMode.SOLAR))
+    return replace(
+        config,
+        system=replace(config.system, ic_type=ic_type),
+        power=replace(config.power, power_mode=PowerMode.SOLAR),
+    )
 
 
 def make_cached_state(config: GlobalConfig | None = None) -> dict:

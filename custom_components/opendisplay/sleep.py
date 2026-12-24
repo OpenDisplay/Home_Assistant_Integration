@@ -12,8 +12,8 @@ configuration into the three facts the rest of the integration needs:
   device almost certainly back asleep right now?
 
 The predicate for "sleepy" mirrors the firmware's own deep-sleep entry
-condition (battery power, or solar power with ``SOLAR_SLEEP_FIRMWARE``, and
-``deep_sleep_time_seconds > 0``) so the integration and the device can never
+condition (battery power, or solar power on an ESP32 with ``SOLAR_SLEEP_FIRMWARE``,
+and ``deep_sleep_time_seconds > 0``) so the integration and the device can never
 disagree, with an options override for edge cases. All computation here is pure
 and side-effect free; the values are consumed by ``__init__``, ``services`` and
 the delivery manager.
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import time
 from typing import TYPE_CHECKING
 
-from opendisplay.models.enums import PowerMode
+from opendisplay.models.enums import ICType, PowerMode
 
 from .const import (
     CONF_MISSED_CYCLES,
@@ -46,9 +46,10 @@ if TYPE_CHECKING:
 
     from . import OpenDisplayConfigEntry
 
-# From this release (major, minor) on a display on solar power sleeps like one on
-# battery. An older one is always awake.
-SOLAR_SLEEP_FIRMWARE = (3, 5)
+# From this release (major, minor) on an ESP32 display on solar power sleeps like
+# one on battery. With an older one, and on other boards, it is always awake.
+SOLAR_SLEEP_FIRMWARE = (3, 6)
+SOLAR_SLEEP_IC_TYPES = {ICType.ESP32_S3, ICType.ESP32_C3, ICType.ESP32_C6}
 # Firmware default post-wake advertising window when sleep_timeout_ms is 0
 # (Firmware/src/main.cpp:94-96). Expressed in milliseconds to match the config.
 DEFAULT_WAKE_WINDOW_MS = 10_000
@@ -169,5 +170,6 @@ class SleepProfile:
             probe_before_queue=options.get(
                 CONF_PROBE_BEFORE_QUEUE, DEFAULT_PROBE_BEFORE_QUEUE
             ),
-            solar_sleeps=(firmware["major"], firmware["minor"]) >= SOLAR_SLEEP_FIRMWARE,
+            solar_sleeps=config.system.ic_type in SOLAR_SLEEP_IC_TYPES
+            and (firmware["major"], firmware["minor"]) >= SOLAR_SLEEP_FIRMWARE,
         )
