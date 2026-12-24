@@ -118,6 +118,9 @@ class PendingUpload:
     partial_state: PartialState
     preview_jpeg: bytes
     device_id: str | None
+    # Position among all uploads for this device, live ones included (see
+    # ``DeliveryManager.next_order``).
+    order: int
     queued_at: float
     expires_at: float
     attempts: int = 0
@@ -128,7 +131,7 @@ class PendingUpload:
 class DeliveryReceipt:
     """Result of submitting content: whether it was delivered or queued."""
 
-    status: str  # "delivered" | "queued"
+    status: str  # "delivered" | "queued" | "superseded" | "dry_run"
     expires_at: float | None
 
 
@@ -160,6 +163,7 @@ class DeliveryManager:
         self._address: str = entry.unique_id or ""
 
         self._pending_upload: PendingUpload | None = None
+        self._last_order: int = 0
         self._pending_config_resync: bool = False
         self._last_error: str | None = None
         # Terminal state for authentication failures. The device rejects every
@@ -222,6 +226,33 @@ class DeliveryManager:
     # -- submission ---------------------------------------------------------
 
     @callback
+    def next_order(self) -> int:
+        """Return the number of a new upload; a newer one has a higher number.
+
+        A live upload can wait for the link, or fail and be queued, long after a
+        newer one was queued. The time of queuing does not tell which is newer.
+        """
+        self._last_order += 1
+        return self._last_order
+
+    @callback
+    def supersede_upload(self, order: int) -> bool:
+        """Drop the queued upload if it is older than live upload ``order``.
+
+        Called once the live upload is on the panel. Returns False if a newer
+        upload is queued, which then stays.
+        """
+        upload = self._pending_upload
+        if upload is None:
+            return True
+        if upload.order > order:
+            return False
+        self._clear_upload(upload)
+        self._last_error = "auth" if self._auth_paused else None
+        self._notify_state()
+        return True
+
+    @callback
     def submit_upload(
         self,
         *,
@@ -230,8 +261,17 @@ class DeliveryManager:
         partial_state: PartialState,
         preview_jpeg: bytes,
         device_id: str | None,
+        order: int | None = None,
     ) -> DeliveryReceipt:
-        """Queue a prepared image for delivery at the next wake (latest-wins)."""
+        """Queue a prepared image for delivery at the next wake (latest-wins).
+
+        ``order`` is the number a live upload took before it failed; without it
+        the image is the newest.
+        """
+        if order is None:
+            order = self.next_order()
+        if self._pending_upload is not None and self._pending_upload.order > order:
+            return DeliveryReceipt(status="superseded", expires_at=None)
         now = time.time()
         # Latest-wins: drop any previously queued image and its deadline timer.
         if self._pending_upload is not None and self._pending_upload.cancel_deadline:
@@ -243,6 +283,7 @@ class DeliveryManager:
             partial_state=partial_state,
             preview_jpeg=preview_jpeg,
             device_id=device_id,
+            order=order,
             queued_at=now,
             expires_at=expires_at,
         )
@@ -388,6 +429,9 @@ class DeliveryManager:
             ble_connection(self._address, "queued content delivery"),
             asyncio.timeout(DELIVERY_DEADLINE_S),
         ):
+            # A live upload that held the lock may have superseded the work.
+            if not self._has_pending_work():
+                return
             self._draining_upload = self._pending_upload
             await async_run_with_fallback(
                 self._hass,

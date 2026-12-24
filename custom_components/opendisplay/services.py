@@ -780,6 +780,7 @@ async def _async_send_image(
     profile = runtime.sleep_profile
     manager = runtime.delivery
     sleepy = manager is not None and profile.is_sleepy
+    order = manager.next_order() if manager is not None else 0
 
     def _queue() -> DeliveryReceipt:
         assert manager is not None
@@ -789,6 +790,7 @@ async def _async_send_image(
             partial_state=state,
             preview_jpeg=jpeg,
             device_id=device_id,
+            order=order,
         )
 
     async def _upload(device: Device) -> None:
@@ -850,6 +852,11 @@ async def _async_send_image(
                 manager.notify_device_seen("post-probe")
         return receipt
 
+    if manager is not None and not manager.supersede_upload(order):
+        # A newer frame was queued during this upload. The image entity already
+        # shows it, and the tag is still awake to take it.
+        manager.notify_device_seen("post-upload")
+        return DeliveryReceipt(status="delivered", expires_at=None)
     async_dispatcher_send(hass, f"{SIGNAL_IMAGE_UPDATED}_{entry.unique_id}", jpeg)
     return DeliveryReceipt(status="delivered", expires_at=None)
 
@@ -1082,13 +1089,13 @@ async def _async_drawcustom(call: ServiceCall) -> ServiceResponse:
         )
 
     # Summarize across all targets: any queued device makes the batch "queued"
-    # (with the soonest expiry); otherwise delivered (or dry_run).
+    # (with the soonest expiry); otherwise the status all share, or delivered.
     queued = [r for r in receipts if r.status == "queued" and r.expires_at is not None]
     if queued:
         status = "queued"
         expires_epoch: float | None = min(r.expires_at for r in queued)  # type: ignore[type-var]
-    elif receipts and all(r.status == "dry_run" for r in receipts):
-        status = "dry_run"
+    elif len({r.status for r in receipts}) == 1:
+        status = receipts[0].status
         expires_epoch = None
     else:
         status = "delivered"

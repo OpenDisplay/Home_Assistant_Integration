@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Generator
+from datetime import timedelta
 import io
 from pathlib import Path
 import sys
@@ -9,10 +10,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from homeassistant import config_entries
+from homeassistant.components.image import async_get_image
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.util import dt as dt_util
 from odl_renderer import IconPath, IconSet, IconSetLoadError, build_icon_font
 from opendisplay import (
     AuthenticationFailedError,
@@ -22,11 +26,18 @@ from opendisplay import (
     DriveModeSubstitutedError,
     NfcNotSupportedError,
     NfcWriteError,
+    OpenDisplayError,
+    RefreshMode,
     Sec2KeyRequiredError,
 )
 from PIL import Image as PILImage
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
+from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 import voluptuous as vol
 
@@ -34,6 +45,8 @@ from custom_components.opendisplay import services
 from custom_components.opendisplay.const import (
     CONF_ENCRYPTION_KEY,
     DOMAIN,
+    EVENT_CONTENT_DELIVERED,
+    EVENT_CONTENT_EXPIRED,
     SIGNAL_IMAGE_UPDATED,
 )
 from custom_components.opendisplay.repairs import (
@@ -51,6 +64,7 @@ from . import (
     make_nfc_device_config,
     make_notifier_device_config,
     make_sleepy_device_config,
+    make_v1_service_info,
 )
 
 
@@ -1427,6 +1441,236 @@ async def test_upload_to_a_probably_asleep_tag_probes_with_a_connect_deadline(
         connect_and_run.await_args.kwargs["connect_deadline"]
         == services.PROBE_CONNECT_DEADLINE_S
     )
+
+
+# --- a live delivery and the queue of a sleeping tag ---------------------------
+
+NEWER_FRAME = (b"newer", None, object())
+NEWER_JPEG = b"newer jpeg"
+
+sleepy_tag = pytest.mark.parametrize("device_config", [make_sleepy_device_config()])
+
+
+async def _draw(hass: HomeAssistant, entry: MockConfigEntry, background: str) -> str:
+    """Fill the display with one colour through drawcustom; return the status."""
+    response = await hass.services.async_call(
+        DOMAIN,
+        "drawcustom",
+        {
+            "device_id": [_device_id(hass, entry)],
+            "payload": [{"type": "line", "x_start": 0, "x_end": 1, "y_start": 0}],
+            "background": background,
+        },
+        blocking=True,
+        return_response=True,
+    )
+    return response["status"]
+
+
+async def _draw_while_dark(
+    hass: HomeAssistant, entry: MockConfigEntry, device: MagicMock, background: str
+) -> None:
+    """Draw while the tag does not answer, so that the picture is queued."""
+    device.__aenter__.side_effect = BLEConnectionError("asleep")
+    assert await _draw(hass, entry, background) == "queued"
+    device.__aenter__.side_effect = None
+    assert _update_pending(hass) == STATE_ON
+
+
+def _queue_newer(entry: MockConfigEntry) -> None:
+    """Queue content the way a call that finds the tag asleep does."""
+    entry.runtime_data.delivery.submit_upload(
+        prepared=NEWER_FRAME,
+        refresh_mode=RefreshMode.FULL,
+        partial_state=MagicMock(),
+        preview_jpeg=NEWER_JPEG,
+        device_id=None,
+    )
+
+
+def _update_pending(hass: HomeAssistant) -> str:
+    return hass.states.get("binary_sensor.opendisplay_1234_update_pending").state
+
+
+async def _shown(hass: HomeAssistant) -> bytes:
+    """Return the picture on the display-content image entity."""
+    image = await async_get_image(hass, "image.opendisplay_1234_display_content")
+    return image.content
+
+
+def _brightness(jpeg: bytes) -> int:
+    return PILImage.open(io.BytesIO(jpeg)).convert("L").resize((1, 1)).getpixel((0, 0))
+
+
+async def _wake(hass: HomeAssistant) -> None:
+    """Let the tag advertise, which starts the delivery of queued content."""
+    inject_bluetooth_service_info(hass, make_v1_service_info())
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@sleepy_tag
+@pytest.mark.parametrize("service", ["upload_image", "drawcustom"])
+async def test_a_live_delivery_supersedes_the_queued_picture(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_resolve_media: MagicMock,
+    service: str,
+) -> None:
+    """The older picture is not sent over the newer one at the next wake."""
+    delivered = async_capture_events(hass, EVENT_CONTENT_DELIVERED)
+    expired = async_capture_events(hass, EVENT_CONTENT_EXPIRED)
+    await _draw_while_dark(hass, mock_config_entry, mock_upload_device, "black")
+
+    if service == "drawcustom":
+        assert await _draw(hass, mock_config_entry, "white") == "delivered"
+    else:
+        PILImage.new("RGB", (296, 128), "white").save(mock_resolve_media.path)
+        await _upload(hass, mock_config_entry)
+    await hass.async_block_till_done()
+
+    assert _update_pending(hass) == STATE_OFF
+    await _wake(hass)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=25))
+    await hass.async_block_till_done()
+
+    mock_upload_device.upload_prepared_image.assert_awaited_once()
+    assert _brightness(await _shown(hass)) > 200
+    assert not delivered
+    assert not expired
+
+
+@sleepy_tag
+async def test_a_live_delivery_supersedes_a_drain_that_waits_for_it(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+    mock_opendisplay_connect: MagicMock,
+) -> None:
+    """A wake seen during the live upload starts a drain that has nothing to send."""
+    await _draw_while_dark(hass, mock_config_entry, mock_upload_device, "black")
+    connections = mock_opendisplay_connect.call_count
+
+    async def _send(*_args, **_kwargs) -> None:
+        mock_config_entry.runtime_data.delivery.notify_device_seen()
+        await asyncio.sleep(0)
+
+    mock_upload_device.upload_prepared_image.side_effect = _send
+    assert await _draw(hass, mock_config_entry, "white") == "delivered"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    mock_upload_device.upload_prepared_image.assert_awaited_once()
+    assert mock_opendisplay_connect.call_count == connections + 1
+    assert _update_pending(hass) == STATE_OFF
+    assert _brightness(await _shown(hass)) > 200
+
+
+@sleepy_tag
+async def test_a_failed_live_upload_keeps_the_queued_picture(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """A picture the tag refuses does not cost the one that waits."""
+    await _draw_while_dark(hass, mock_config_entry, mock_upload_device, "black")
+
+    mock_upload_device.upload_prepared_image.side_effect = OpenDisplayError("refused")
+    with pytest.raises(ServiceValidationError):
+        await _draw(hass, mock_config_entry, "white")
+    await hass.async_block_till_done()
+
+    assert _update_pending(hass) == STATE_ON
+    assert _brightness(await _shown(hass)) < 50
+
+
+@sleepy_tag
+async def test_content_queued_during_a_live_upload_is_delivered_after_it(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """Content queued while an older picture is sent is newer, so it stays."""
+    previews = _capture_previews(hass)
+    upload = mock_upload_device.upload_prepared_image
+
+    async def _send(*_args, **_kwargs) -> None:
+        if upload.await_count == 1:
+            _queue_newer(mock_config_entry)
+
+    upload.side_effect = _send
+    assert await _draw(hass, mock_config_entry, "white") == "delivered"
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert upload.await_count == 2
+    assert upload.await_args.args[0] is NEWER_FRAME
+    assert _update_pending(hass) == STATE_OFF
+    # The older picture never replaces the newer one on the image entity.
+    assert set(previews) == {NEWER_JPEG}
+
+
+@sleepy_tag
+async def test_a_failed_live_upload_does_not_replace_newer_queued_content(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """A picture that has to be queued after all does not overtake a newer one."""
+    upload = mock_upload_device.upload_prepared_image
+
+    async def _send(*_args, **_kwargs) -> None:
+        _queue_newer(mock_config_entry)
+        raise BLEConnectionError("dropped")
+
+    upload.side_effect = _send
+    status = await _draw(hass, mock_config_entry, "white")
+    await hass.async_block_till_done()
+    assert _update_pending(hass) == STATE_ON
+    assert await _shown(hass) == NEWER_JPEG
+    assert status == "superseded"
+
+    upload.side_effect = None
+    await _wake(hass)
+    assert upload.await_args.args[0] is NEWER_FRAME
+
+
+@sleepy_tag
+async def test_a_live_delivery_supersedes_an_older_call_queued_while_it_waited(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_upload_device: MagicMock,
+) -> None:
+    """Of two overlapping calls the first drops out and is queued; the second wins."""
+    upload = mock_upload_device.upload_prepared_image
+    sending = asyncio.Event()
+    drop = asyncio.Event()
+    second_connects = asyncio.Event()
+    ble_connection = services.ble_connection
+
+    def _connection(*args):
+        if sending.is_set():
+            second_connects.set()
+        return ble_connection(*args)
+
+    async def _send(*_args, **_kwargs) -> None:
+        if upload.await_count == 1:
+            sending.set()
+            await drop.wait()
+            raise BLEConnectionError("dropped")
+
+    upload.side_effect = _send
+    first = hass.async_create_task(_draw(hass, mock_config_entry, "black"))
+    await sending.wait()
+    with patch.object(services, "ble_connection", _connection):
+        second = hass.async_create_task(_draw(hass, mock_config_entry, "white"))
+        await second_connects.wait()
+        drop.set()
+        assert await first == "queued"
+        assert await second == "delivered"
+    await _wake(hass)
+
+    assert upload.await_count == 2
+    assert _update_pending(hass) == STATE_OFF
+    assert _brightness(await _shown(hass)) > 200
 
 
 # --- drive modes --------------------------------------------------------------
