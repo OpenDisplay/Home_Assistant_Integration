@@ -136,6 +136,24 @@
     }
   },
   "exceptions": {
+    "qualified_stores_not_supported": {
+      "message": "This display does not support explicit image store selection."
+    },
+    "slideshow_not_supported": {
+      "message": "This display does not support configuring slideshow sources."
+    },
+    "store_not_found": {
+      "message": "Image store {store_id} is not configured on this display."
+    },
+    "store_unavailable": {
+      "message": "Image store {store_id} is unavailable for this operation."
+    },
+    "store_outcome_unknown": {
+      "message": "The result is unknown. The display may have accepted the request. Before trying again, check the display for the requested image or use opendisplay.get_slideshow to read the saved source order. {error}"
+    },
+    "store_operation_failed": {
+      "message": "The image store operation failed. {error}"
+    },
     "authentication_error": {
       "message": "Authentication failed. Please update the encryption key."
     },
@@ -249,6 +267,12 @@
     }
   },
   "selector": {
+    "slideshow_mode": {
+      "options": {
+        "legacy": "Legacy store",
+        "ordered": "Ordered stores"
+      }
+    },
     "dither_mode": {
       "options": {
         "atkinson": "Atkinson",
@@ -295,6 +319,62 @@
     }
   },
   "services": {
+    "list_stores": {
+      "name": "List image stores",
+      "description": "Lists the configured image stores and reports whether the display supports setting slideshow sources.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The OpenDisplay device to connect to."
+        }
+      }
+    },
+    "display_store_slot": {
+      "name": "Display a stored image",
+      "description": "Queues an image from a specific store and slot on the display.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The OpenDisplay device to connect to."
+        },
+        "store_id": {
+          "name": "Store ID",
+          "description": "The image store ID returned by List image stores."
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "The slot number within the selected image store."
+        }
+      }
+    },
+    "get_slideshow": {
+      "name": "Get slideshow status",
+      "description": "Reads the saved source order, the playback cursor, and the last completed slideshow draw reported by the display.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The OpenDisplay device to connect to."
+        }
+      }
+    },
+    "configure_slideshow": {
+      "name": "Configure slideshow sources",
+      "description": "Saves the slideshow source selection on the display.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The OpenDisplay device to connect to."
+        },
+        "mode": {
+          "name": "Source mode",
+          "description": "Use the display’s legacy store or choose an ordered list of stores."
+        },
+        "store_ids": {
+          "name": "Store IDs",
+          "description": "For Ordered stores, enter a list of one to eight distinct store IDs in playback order. Leave empty for Legacy store."
+        }
+      }
+    },
     "upload_image": {
       "description": "Uploads an image to an OpenDisplay device.",
       "fields": {

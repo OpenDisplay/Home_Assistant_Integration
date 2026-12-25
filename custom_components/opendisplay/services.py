@@ -40,18 +40,21 @@ from odl_renderer import IconSet, IconSetLoadError, generate_image, load_iconify
 from PIL import Image as PILImage, ImageOps
 import voluptuous as vol
 
+import opendisplay
 from opendisplay import (
     AuthenticationFailedError,
     AuthenticationRequiredError,
     BLEConnectionError,
     BLETimeoutError,
     BuzzerActivateConfig,
+    ClaimModeError,
     ColorScheme,
     Device,
     DitherMode,
     DriveModeImage,
     DriveModeSubstitutedError,
     FitMode,
+    FrameTooLongError,
     GlobalConfig,
     ImageEncodingError,
     LedFlashConfig,
@@ -59,7 +62,9 @@ from opendisplay import (
     NfcNotSupportedError,
     NfcRecordType,
     NfcWriteError,
+    OpenDisplayConnectionError,
     OpenDisplayError,
+    OpenDisplayTimeoutError,
     PartialState,
     RefreshMode,
     Rotation,
@@ -321,6 +326,49 @@ SCHEMA_PLAY_MELODY = vol.Schema(
 )
 
 
+def _require_whole_number(value: Any) -> int | float | str:
+    """Reject booleans and fractional numbers before integer coercion."""
+    if type(value) not in (int, float, str) or (
+        isinstance(value, float) and not value.is_integer()
+    ):
+        raise vol.Invalid("Expected a whole number")
+    return value
+
+
+_STORE_ID = vol.All(_require_whole_number, vol.Coerce(int), vol.Range(min=0, max=254))
+_SLOT = vol.All(_require_whole_number, vol.Coerce(int), vol.Range(min=0, max=239))
+_STORE_DEVICE_FIELDS = {vol.Required(ATTR_DEVICE_ID): cv.string}
+SCHEMA_STORE_DEVICE = vol.Schema(_STORE_DEVICE_FIELDS)
+SCHEMA_DISPLAY_STORE_SLOT = vol.Schema(
+    {
+        **_STORE_DEVICE_FIELDS,
+        vol.Required("store_id"): _STORE_ID,
+        vol.Required("slot"): _SLOT,
+    }
+)
+
+
+def _validate_slideshow_sources(data: dict[str, Any]) -> dict[str, Any]:
+    """Require source IDs exactly when the ordered mode is selected."""
+    if (data["mode"] == "ordered") != bool(data["store_ids"]):
+        raise vol.Invalid("Provide store IDs for ordered mode only", path=["store_ids"])
+    return data
+
+
+SCHEMA_CONFIGURE_SLIDESHOW = vol.Schema(
+    vol.All(
+        {
+            **_STORE_DEVICE_FIELDS,
+            vol.Required("mode"): vol.In(("legacy", "ordered")),
+            vol.Optional("store_ids", default=list): vol.All(
+                [_STORE_ID], vol.Length(max=8), vol.Unique()
+            ),
+        },
+        _validate_slideshow_sources,
+    )
+)
+
+
 def _get_entry_for_device(call: ServiceCall) -> OpenDisplayConfigEntry:
     """Return the config entry for the device targeted by a service call."""
     device_id: str = call.data[ATTR_DEVICE_ID]
@@ -462,8 +510,11 @@ async def _async_connect_and_run(
     reraise_ble: bool = False,
     *,
     connect_deadline: float | None = None,
+    ble_only: bool = False,
+    error_key: str = "upload_error",
+    action_error_key: Callable[[Exception], str | None] | None = None,
 ) -> None:
-    """Resolve BLE device, open a connection, run action, handle auth errors.
+    """Open the resolved connection, run an action, and translate errors.
 
     When ``reraise_ble`` is set, a missing connectable device or a BLE
     connect/timeout failure raises ``_DeviceUnavailable`` instead of a
@@ -471,9 +522,14 @@ async def _async_connect_and_run(
     the work to the delivery queue. ``connect_deadline`` bounds the connect —
     used by the probe path to give up quickly on a likely-doomed attempt;
     ``None`` keeps the library's own budget (10 s x 4 attempts).
+    ``ble_only`` requests the owner transport required for qualified writes.
+    ``action_error_key`` can override the translation once an action begins.
     """
     address = entry.unique_id
     assert address is not None
+
+    def _error_override(error: Exception) -> str | None:
+        return action_error_key(error) if action_error_key is not None else None
 
     def _ble_unavailable() -> BaseException:
         """Build the error to raise when no connectable BLE device exists.
@@ -531,11 +587,9 @@ async def _async_connect_and_run(
         # wedged transfer would hold the lock forever and block every later
         # operation on this MAC (the library's per-read timeouts bound normal
         # failures, but not adversarial/buggy-firmware frame streams).
-        # The transport helper prefers WiFi when the entry has a fresh mDNS host
-        # and falls back to BLE on any WiFi failure, all inside this lock.
         async with (
             asyncio.timeout(DELIVERY_DEADLINE_S),
-            ble_connection(address, "service call (upload/drawcustom/LED/buzzer)"),
+            ble_connection(address, "service call"),
         ):
             await async_run_with_fallback(
                 hass,
@@ -544,20 +598,32 @@ async def _async_connect_and_run(
                 encryption_key=encryption_key,
                 ble_unavailable=_ble_unavailable,
                 connect_deadline=connect_deadline,
+                ble_only=ble_only,
             )
-    except TimeoutError as err:
+    except (TimeoutError, OpenDisplayConnectionError, OpenDisplayTimeoutError) as err:
+        if reraise_ble and isinstance(err, (BLEConnectionError, BLETimeoutError)):
+            raise _DeviceUnavailable from err
+        error = (
+            f"operation exceeded {DELIVERY_DEADLINE_S:.0f}s deadline"
+            if isinstance(err, TimeoutError)
+            else str(err)
+        )
         raise HomeAssistantError(
             translation_domain=DOMAIN,
-            translation_key="upload_error",
-            translation_placeholders={
-                "error": f"operation exceeded {DELIVERY_DEADLINE_S:.0f}s deadline"
-            },
+            translation_key=_error_override(err) or error_key,
+            translation_placeholders={"error": error},
         ) from err
     except (
         AuthenticationFailedError,
         AuthenticationRequiredError,
         Sec2KeyRequiredError,
     ) as err:
+        if (translation_key := _error_override(err)) is not None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=translation_key,
+                translation_placeholders={"error": str(err)},
+            ) from err
         _LOGGER.warning(
             "%s: device rejected the encryption key (%s); reauthentication required",
             address,
@@ -576,18 +642,10 @@ async def _async_connect_and_run(
                 "temperature": "unknown" if err.temp_c is None else f"{err.temp_c} °C",
             },
         ) from err
-    except (BLEConnectionError, BLETimeoutError) as err:
-        if reraise_ble:
-            raise _DeviceUnavailable from err
-        raise HomeAssistantError(
-            translation_domain=DOMAIN,
-            translation_key="upload_error",
-            translation_placeholders={"error": str(err)},
-        ) from err
     except OpenDisplayError as err:
         raise HomeAssistantError(
             translation_domain=DOMAIN,
-            translation_key="upload_error",
+            translation_key=_error_override(err) or error_key,
             translation_placeholders={"error": str(err)},
         ) from err
 
@@ -1448,6 +1506,192 @@ async def _async_play_melody(call: ServiceCall) -> None:
     await _async_connect_and_run(call.hass, entry, _buzz)
 
 
+type _StoreWrite = Callable[[Awaitable[object]], Awaitable[None]]
+
+
+async def _async_run_store_action[T](
+    call: ServiceCall,
+    action: Callable[[Any, Any, _StoreWrite], Awaitable[T]],
+    *,
+    ble_only: bool = False,
+) -> T:
+    """Discover qualified stores and perform an action on the same connection."""
+    entry = _get_entry_for_device(call)
+    _raise_if_sleeping(entry, call.data[ATTR_DEVICE_ID])
+    result: T
+    awaiting_ack = False
+
+    async def _write(operation: Awaitable[object]) -> None:
+        nonlocal awaiting_ack
+        # The SDK does not expose when the request reaches the device.
+        awaiting_ack = True
+        await operation
+        awaiting_ack = False
+
+    def _action_error_key(error: Exception) -> str | None:
+        if not awaiting_ack:
+            return None
+        # The SDK can report a protocol or session error after sending the
+        # request. Typed command refusals and preconditions prove failure.
+        definite_errors = (
+            ClaimModeError,
+            FrameTooLongError,
+            getattr(opendisplay, "StoreDiscoveryRequiredError", ()),
+            getattr(opendisplay, "StoreNotSupportedError", ()),
+            getattr(opendisplay, "StoreRefusedError", ()),
+        )
+        if isinstance(error, definite_errors):
+            return None
+        return "store_outcome_unknown"
+
+    async def _run(device: Device) -> None:
+        nonlocal result
+        # Qualified stores were added after the minimum py-opendisplay release.
+        stores = getattr(device, "stores", None)
+        if stores is None or (directory := await stores.discover()) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="qualified_stores_not_supported",
+            )
+        try:
+            result = await action(stores, directory, _write)
+        except ValueError as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="store_operation_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+    await _async_connect_and_run(
+        call.hass,
+        entry,
+        _run,
+        ble_only=ble_only,
+        error_key="store_operation_failed",
+        action_error_key=_action_error_key,
+    )
+    return result
+
+
+def _slideshow_supported(directory: Any) -> bool:
+    """Check whether qualified slideshow support was discovered."""
+    capability = getattr(getattr(opendisplay, "StoreCapability", None), "SLIDESHOW", 0)
+    return bool(directory.capabilities & capability)
+
+
+def _require_slideshow(directory: Any, *features: Any) -> None:
+    """Require the device capability and the relevant library feature."""
+    if not _slideshow_supported(directory) or any(
+        feature is None for feature in features
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="slideshow_not_supported"
+        )
+
+
+def _require_store_id(directory: Any, store_id: int) -> None:
+    """Validate a configured location ID before using it."""
+    if store_id not in directory.ids:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="store_not_found",
+            translation_placeholders={"store_id": str(store_id)},
+        )
+
+
+def _store_enum_value(value: Enum | int) -> str | int:
+    """Name known wire values and preserve unknown wire codes."""
+    return value.name.lower() if isinstance(value, Enum) else value
+
+
+async def _async_list_stores(call: ServiceCall) -> ServiceResponse:
+    """List configured store locations and their current availability."""
+
+    async def _list(
+        stores: Any, directory: Any, _write: _StoreWrite
+    ) -> ServiceResponse:
+        info = [await stores.info(store_id) for store_id in directory.ids]
+        return {
+            "stores": [
+                {
+                    "store_id": store.id,
+                    "backend": _store_enum_value(store.backend),
+                    "location": _store_enum_value(store.location),
+                    "state": _store_enum_value(store.state),
+                    "slot_count": store.slot_count,
+                }
+                for store in info
+            ],
+            "slideshow_supported": _slideshow_supported(directory),
+        }
+
+    return await _async_run_store_action(call, _list)
+
+
+async def _async_display_store_slot(call: ServiceCall) -> None:
+    """Queue a display operation on an explicitly selected store and slot."""
+    store_id: int = call.data["store_id"]
+    slot: int = call.data["slot"]
+
+    async def _display(stores: Any, directory: Any, write: _StoreWrite) -> None:
+        _require_store_id(directory, store_id)
+        info = await stores.info(store_id)
+        if (ref := info.ref) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="store_unavailable",
+                translation_placeholders={"store_id": str(store_id)},
+            )
+        await write(stores.display(ref, slot))
+
+    await _async_run_store_action(call, _display, ble_only=True)
+
+
+async def _async_get_slideshow(call: ServiceCall) -> ServiceResponse:
+    """Read source order, cursor, and completed draw from the device."""
+
+    async def _get(stores: Any, directory: Any, _write: _StoreWrite) -> ServiceResponse:
+        operation = getattr(stores, "slideshow_info", None)
+        _require_slideshow(directory, operation)
+        status = await operation()
+        cursor = status.cursor
+        glass = status.glass
+        return {
+            "mode": status.preference.mode.name.lower(),
+            "store_ids": list(status.preference.ids),
+            "cursor": {"store_id": cursor.ref.id, "slot": cursor.slot}
+            if cursor
+            else None,
+            "glass": {
+                "store_id": glass.ref.id,
+                "slot": glass.slot,
+                "digest": glass.digest,
+                "fingerprint": glass.fingerprint,
+            }
+            if glass
+            else None,
+        }
+
+    return await _async_run_store_action(call, _get)
+
+
+async def _async_configure_slideshow(call: ServiceCall) -> None:
+    """Persist explicitly chosen slideshow sources on the device."""
+    store_ids = tuple(call.data["store_ids"])
+
+    async def _configure(stores: Any, directory: Any, write: _StoreWrite) -> None:
+        operation = getattr(stores, "configure_slideshow", None)
+        mode_type = getattr(opendisplay, "SlideshowMode", None)
+        preference_type = getattr(opendisplay, "SlideshowPreference", None)
+        _require_slideshow(directory, operation, mode_type, preference_type)
+        for store_id in store_ids:
+            _require_store_id(directory, store_id)
+        mode = mode_type[call.data["mode"].upper()]
+        await write(operation(preference_type(mode, store_ids)))
+
+    await _async_run_store_action(call, _configure, ble_only=True)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register OpenDisplay services."""
@@ -1476,4 +1720,30 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, "play_melody", _async_play_melody, schema=SCHEMA_PLAY_MELODY
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "list_stores",
+        _async_list_stores,
+        schema=SCHEMA_STORE_DEVICE,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "display_store_slot",
+        _async_display_store_slot,
+        schema=SCHEMA_DISPLAY_STORE_SLOT,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "get_slideshow",
+        _async_get_slideshow,
+        schema=SCHEMA_STORE_DEVICE,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        "configure_slideshow",
+        _async_configure_slideshow,
+        schema=SCHEMA_CONFIGURE_SLIDESHOW,
     )

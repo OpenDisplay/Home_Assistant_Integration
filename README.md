@@ -45,6 +45,10 @@ and these actions:
 | `opendisplay.activate_buzzer` | play a tone |
 | `opendisplay.play_melody` | play a sequence of notes |
 | `opendisplay.write_nfc` | write a URL, text, MIME record or Home Assistant tag to the NFC chip |
+| `opendisplay.list_stores` | list configured image stores and whether they are available |
+| `opendisplay.display_store_slot` | display the image in a slot on a specific store |
+| `opendisplay.get_slideshow` | read the saved slideshow sources and playback status |
+| `opendisplay.configure_slideshow` | set which stores participate in playback and their order |
 
 **Battery-powered tags are handled properly.** A deep-sleeping tag is dark most
 of the time, so content sent to one is queued and delivered the next time it
@@ -185,6 +189,53 @@ data:
     media_content_id: media-source://media_source/local/weather.png
     media_content_type: image/png
 ```
+
+### Use stored images and slideshow sources
+
+These actions connect immediately to an awake display running firmware that
+advertises the corresponding image store capabilities. They also require a
+`py-opendisplay` version with qualified image store and slideshow source
+support. Existing image upload and drawing actions keep their original
+behavior.
+
+Run `opendisplay.list_stores` in Developer Tools → Actions to find the store
+IDs and see their location, state and slot count. Its response also includes
+`slideshow_supported`. Each ID identifies a configured location. To show an
+image, specify both its store ID and the slot within that store. If the
+selected store is unavailable, the action fails without using another store.
+
+```yaml
+action: opendisplay.display_store_slot
+data:
+  device_id: YOUR_DEVICE_ID
+  store_id: 7
+  slot: 2
+```
+
+Displaying a stored slot and configuring slideshow sources both require a
+claimed display with an owner key and an encrypted Bluetooth connection.
+Choose `ordered` and provide one to eight distinct configured store IDs in
+playback order. The device saves the order across reconnects and skips
+unavailable sources during playback. To restore single-store playback,
+choose `legacy` and omit `store_ids`.
+
+```yaml
+action: opendisplay.configure_slideshow
+data:
+  device_id: YOUR_DEVICE_ID
+  mode: ordered
+  store_ids: [7, 0]
+```
+
+`opendisplay.get_slideshow` returns `mode` and `store_ids` from the saved
+preference, plus `cursor` for an image accepted for playback and `glass` for
+a completed draw. A missing cursor or completed draw is reported as `null`.
+In an automation or script, capture the response from either read action with
+`response_variable`.
+
+If the display's reply is lost, it may already have accepted the draw or saved
+the new source order. Check the display for the requested image or run
+`opendisplay.get_slideshow` to read the saved order before trying again.
 
 ### Flash the LED
 
