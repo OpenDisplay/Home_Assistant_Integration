@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+import itertools
 import logging
 import time
 from typing import TYPE_CHECKING, Any
@@ -56,7 +57,7 @@ from .const import (
 from .transport import async_run_with_fallback
 
 if TYPE_CHECKING:
-    from . import OpenDisplayConfigEntry
+    from . import OpenDisplayConfigEntry, OpenDisplayRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,15 +79,38 @@ MAX_DELIVERY_ATTEMPTS = 5
 # None, processed_image), or prepare_drive_mode()'s DriveModeImage for a drive mode.
 type PreparedFrame = tuple[bytes, bytes | None, Any] | DriveModeImage
 
+# Service calls are numbered when they are accepted, so that the newest request for
+# a display wins, however long each takes to prepare, connect or wait for a wake.
+_UPLOAD_ORDER = itertools.count(1)
+# Address -> number of the newest upload on the panel. Process-global like the BLE
+# lock, because a call can outlive a reload of the entry. One number per display
+# ever used, so it is never cleaned up.
+_DELIVERED_ORDER: dict[str, int] = {}
+
+
+def next_upload_order() -> int:
+    """Return the number of a service call; a newer call has a higher one."""
+    return next(_UPLOAD_ORDER)
+
 
 async def async_send_prepared(
     device: Device,
     prepared: PreparedFrame,
     *,
     refresh_mode: RefreshMode,
-    state: PartialState,
+    runtime: OpenDisplayRuntimeData,
 ) -> None:
     """Send a prepared frame on the ordinary upload path, or in its drive mode.
+
+    Must be called while holding the BLE lock: ``runtime.partial_state`` describes
+    the frame on the panel, so only the upload being sent may touch it.
+
+    Partial refreshes diff against that tracked frame; full/fast refreshes
+    re-baseline the panel, so they start a fresh state that this upload seeds
+    (etag + frame) for the next partial. The library handles all fallbacks
+    (unsupported panel, etag mismatch, firmware NACK) and expands the region to the
+    full frame on panels that require it (partial_update_support=2, see
+    OpenDisplay/Firmware#80).
 
     Raises:
         ValueError: A drive-mode frame for a mode the device no longer declares, or
@@ -95,12 +119,17 @@ async def async_send_prepared(
 
     """
     if isinstance(prepared, DriveModeImage):
+        # A drive mode keeps the state: one that draws on a rectangle or holds
+        # unchanged pixels diffs against the frame it records (py-opendisplay
+        # show_prepared), and the library tells the two kinds of frame apart.
         await device.display.show_prepared(
-            prepared, refresh_mode=refresh_mode, state=state
+            prepared, refresh_mode=refresh_mode, state=runtime.partial_state
         )
     else:
+        if refresh_mode is not RefreshMode.PARTIAL:
+            runtime.partial_state = PartialState()
         await device.legacy.upload_prepared_image(
-            prepared, refresh_mode=refresh_mode, state=state
+            prepared, refresh_mode=refresh_mode, state=runtime.partial_state
         )
 
 
@@ -115,9 +144,9 @@ class PendingUpload:
     # The heavy CPU work (dither, encode) is done once, at queue time.
     prepared: PreparedFrame
     refresh_mode: RefreshMode
-    partial_state: PartialState
     preview_jpeg: bytes
     device_id: str | None
+    order: int  # see ``next_upload_order``
     queued_at: float
     expires_at: float
     attempts: int = 0
@@ -128,7 +157,7 @@ class PendingUpload:
 class DeliveryReceipt:
     """Result of submitting content: whether it was delivered or queued."""
 
-    status: str  # "delivered" | "queued"
+    status: str  # "delivered" | "queued" | "superseded" | "dry_run"
     expires_at: float | None
 
 
@@ -169,9 +198,13 @@ class DeliveryManager:
         # and is cleared only by an entry reload, which rebuilds this manager.
         self._auth_paused: bool = False
 
+        # The upload the current drain works on. ``_pending_upload`` can be a newer
+        # one by the time the drain ends.
+        self._draining_upload: PendingUpload | None = None
         self._delivering: bool = False
         self._delivery_task: asyncio.Task[None] | None = None
         self._unsub_device_seen: CALLBACK_TYPE | None = None
+        self._shut_down: bool = False
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -184,6 +217,7 @@ class DeliveryManager:
 
     async def async_shutdown(self) -> None:
         """Cancel timers and any in-flight delivery, and unsubscribe."""
+        self._shut_down = True
         if self._unsub_device_seen is not None:
             self._unsub_device_seen()
             self._unsub_device_seen = None
@@ -218,17 +252,51 @@ class DeliveryManager:
 
     # -- submission ---------------------------------------------------------
 
+    @property
+    def delivered_order(self) -> int:
+        """Return the number of the newest upload on the panel, 0 if none."""
+        return _DELIVERED_ORDER.get(self._address, 0)
+
+    def is_obsolete(self, order: int) -> bool:
+        """Return True if a newer upload than ``order`` is on the panel or queued."""
+        upload = self._pending_upload
+        return self.delivered_order > order or (
+            upload is not None and upload.order > order
+        )
+
+    @callback
+    def upload_delivered(self, order: int, preview_jpeg: bytes) -> None:
+        """Record that upload ``order``, live or queued, is on the panel.
+
+        Must be called right after the frame was sent, still holding the BLE lock,
+        so that neither a failed disconnect nor the next upload gets in between.
+        """
+        _DELIVERED_ORDER[self._address] = order
+        upload = self._pending_upload
+        if upload is not None and upload.order <= order:
+            self._clear_upload(upload)
+        self._last_error = "auth" if self._auth_paused else None
+        # Bump the image entity's timestamp to when the frame actually landed,
+        # unless the entity already shows a newer frame that is still queued.
+        if self._pending_upload is None:
+            async_dispatcher_send(
+                self._hass, f"{SIGNAL_IMAGE_UPDATED}_{self._address}", preview_jpeg
+            )
+        self._notify_state()
+
     @callback
     def submit_upload(
         self,
         *,
         prepared: PreparedFrame,
         refresh_mode: RefreshMode,
-        partial_state: PartialState,
         preview_jpeg: bytes,
         device_id: str | None,
+        order: int,
     ) -> DeliveryReceipt:
         """Queue a prepared image for delivery at the next wake (latest-wins)."""
+        if self.is_obsolete(order):
+            return DeliveryReceipt(status="superseded", expires_at=None)
         now = time.time()
         # Latest-wins: drop any previously queued image and its deadline timer.
         if self._pending_upload is not None and self._pending_upload.cancel_deadline:
@@ -237,9 +305,9 @@ class DeliveryManager:
         slot = PendingUpload(
             prepared=prepared,
             refresh_mode=refresh_mode,
-            partial_state=partial_state,
             preview_jpeg=preview_jpeg,
             device_id=device_id,
+            order=order,
             queued_at=now,
             expires_at=expires_at,
         )
@@ -292,7 +360,7 @@ class DeliveryManager:
 
     def _has_pending_work(self) -> bool:
         """Return True if there is deliverable work queued."""
-        if self._auth_paused:
+        if self._auth_paused or self._shut_down:
             return False
         return self._pending_upload is not None or self._pending_config_resync
 
@@ -300,8 +368,10 @@ class DeliveryManager:
 
     async def _deliver(self) -> None:
         """Open one connection and drain all pending slots in priority order."""
+        drained = False
         try:
             await self._drain_once()
+            drained = True
         except asyncio.CancelledError:
             raise
         except TimeoutError as err:
@@ -347,6 +417,11 @@ class DeliveryManager:
         finally:
             self._delivering = False
             self._delivery_task = None
+            self._draining_upload = None
+        # An upload queued during the drain found it running and started nothing.
+        # The device is still awake, so do not leave it for the next wake.
+        if drained and self._pending_upload is not None:
+            self.notify_device_seen("post-drain")
 
     async def _drain_once(self) -> None:
         """Run the connection + drain body (see `_deliver` for error handling)."""
@@ -363,7 +438,7 @@ class DeliveryManager:
             # Re-read pending state each invocation: if a WiFi attempt uploaded
             # then failed on resync, the BLE fallback re-runs this and must not
             # re-upload an already-delivered frame (``_drain_upload`` clears it).
-            pending = self._pending_upload
+            pending = self._draining_upload = self._pending_upload
             if pending is not None:
                 await self._drain_upload(device, pending)
             if self._pending_config_resync:
@@ -378,6 +453,10 @@ class DeliveryManager:
             ble_connection(self._address, "queued content delivery"),
             asyncio.timeout(DELIVERY_DEADLINE_S),
         ):
+            # A live upload that held the lock may have superseded the work.
+            if not self._has_pending_work():
+                return
+            self._draining_upload = self._pending_upload
             await async_run_with_fallback(
                 self._hass,
                 self._entry,
@@ -393,23 +472,15 @@ class DeliveryManager:
                 device,
                 upload.prepared,
                 refresh_mode=upload.refresh_mode,
-                state=upload.partial_state,
+                runtime=self._entry.runtime_data,
             )
         except ValueError as err:
             # A drive-mode frame whose mode the tag's config no longer declares, or
             # declares differently: it can never be sent, so retrying is pointless.
             self._give_up_upload(upload, f"drive mode changed on the device: {err}")
             return
-        if upload.cancel_deadline:
-            upload.cancel_deadline()
-        self._pending_upload = None
-        self._last_error = None
-        # Bump the image entity's timestamp to when the frame actually landed.
-        async_dispatcher_send(
-            self._hass, f"{SIGNAL_IMAGE_UPDATED}_{self._address}", upload.preview_jpeg
-        )
+        self.upload_delivered(upload.order, upload.preview_jpeg)
         self._fire_content_event(EVENT_CONTENT_DELIVERED, upload)
-        self._notify_state()
         _LOGGER.info("%s: queued content delivered", self._address)
 
     async def _drain_resync(self, device: Device) -> None:
@@ -447,6 +518,20 @@ class DeliveryManager:
         if config_changed:  # the entities were built from the old config
             self._hass.config_entries.async_schedule_reload(self._entry.entry_id)
 
+    @callback
+    def _clear_upload(self, slot: PendingUpload) -> None:
+        """Empty the queue and cancel the expiry timer, if ``slot`` is still queued.
+
+        A newer upload may have replaced it (and cancelled its timer) while it was
+        being sent; that one stays queued.
+        """
+        if self._pending_upload is not slot:
+            return
+        if slot.cancel_deadline:
+            slot.cancel_deadline()
+            slot.cancel_deadline = None
+        self._pending_upload = None
+
     # -- expiry -------------------------------------------------------------
 
     @callback
@@ -483,13 +568,12 @@ class DeliveryManager:
         Cancels the pending expiry timer, clears the slot, and fires the same
         ``content_expired`` event as time-based expiry — the payload's
         ``attempts == MAX_DELIVERY_ATTEMPTS`` distinguishes this cause, and the
-        entity's ``last_error`` reads ``"failed"`` rather than ``"expired"``.
+        entity's ``last_error`` reads ``"failed"`` rather than ``"expired"``,
+        unless a newer upload is queued: the error is not about that one.
         """
-        if slot.cancel_deadline:
-            slot.cancel_deadline()
-            slot.cancel_deadline = None
-        self._pending_upload = None
-        self._last_error = "failed"
+        self._clear_upload(slot)
+        if self._pending_upload is None:
+            self._last_error = "failed"
         _LOGGER.error(
             "%s: giving up queued content after %s failed delivery attempts (%s)",
             self._address,
@@ -521,10 +605,18 @@ class DeliveryManager:
 
         After ``MAX_DELIVERY_ATTEMPTS`` failures the upload is given up and
         dropped (``_give_up_upload``) so a frame that can never be delivered does
-        not retry on every wake until ``queue_timeout``.
+        not retry on every wake until ``queue_timeout``. An upload queued while
+        an older one was being sent was not tried, so nothing is held against it.
         """
         upload = self._pending_upload
         if upload is not None:
+            if upload is not self._draining_upload:
+                _LOGGER.debug(
+                    "%s: delivery of replaced content failed (%s)",
+                    self._address,
+                    reason,
+                )
+                return
             upload.attempts += 1
             if upload.attempts >= MAX_DELIVERY_ATTEMPTS:
                 self._give_up_upload(upload, reason)

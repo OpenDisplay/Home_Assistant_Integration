@@ -11,6 +11,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.bluetooth import inject_bluetooth_service_info
 
 from custom_components.opendisplay.const import DEFAULT_LAN_PORT
+from custom_components.opendisplay.delivery import next_upload_order
 
 from . import DEVICE_CONFIG, VALID_SERVICE_INFO, make_wifi_device_config
 
@@ -91,7 +92,7 @@ async def test_update_pending_turns_on_when_content_is_queued(
     manager.submit_upload(
         prepared=(b"frame", None, MagicMock()),
         refresh_mode=MagicMock(),
-        partial_state=MagicMock(),
+        order=next_upload_order(),
         preview_jpeg=b"jpeg",
         device_id=None,
     )
@@ -119,7 +120,7 @@ async def test_update_pending_survives_a_dark_device(
     mock_config_entry.runtime_data.delivery.submit_upload(
         prepared=(b"frame", None, MagicMock()),
         refresh_mode=MagicMock(),
-        partial_state=MagicMock(),
+        order=next_upload_order(),
         preview_jpeg=b"jpeg",
         device_id=None,
     )
